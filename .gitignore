@@ -1,0 +1,33 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Dependencies & Build
+node_modules
+dist
+dist-ssr
+*.local
+
+# Environment secrets (NEVER commit .env!)
+.env
+.env.*
+!.env.example
+
+# Large 95 MB Full NNUE WASM (exceeds Cloudflare 25 MB limit & bloats GitHub repo;
+# keep lightweight 1.76 MB Lite NNUE in Git and host Full on CDN via VITE_STOCKFISH_FULL_URL)
+public/stockfish/stockfish-19-single.wasm
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?

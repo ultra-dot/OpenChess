@@ -1,0 +1,1147 @@
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Cloud, Flame, LogIn, LogOut, Menu, Settings, Trophy, X } from 'lucide-react';
+import type {
+  AppRoute,
+  AppSettings,
+  Course,
+  DepthLevel,
+  EcoOpening,
+  UserProgress,
+} from './types/chess';
+import { BUILTIN_COURSES } from './data/courses';
+import { COMMUNITY_CURATED_COURSES, type CommunityCuratedCourse } from './data/communityCourses';
+import { expandCoursesWithEco } from './lib/courseExpander';
+import { localizeCommunityCourse, localizeCourse } from './lib/contentI18n';
+import { setEngineFlavor } from './lib/engine';
+import {
+  addLeaderboardScore,
+  getSavedChessComUser,
+  loadProgress,
+  loadSettings,
+  markLineLearned,
+  recordPracticeReview,
+  resetCourseProgress,
+  saveProgress,
+  saveSettings,
+  setCourseDepthPref,
+  touchDailyStreak,
+} from './lib/storage';
+import { OpenChessLogo } from './components/OpenChessLogo';
+import { ChessPieceSvg } from './components/ChessPieces';
+import { NavChessIcon, type NavChessIconName } from './components/NavIcons';
+import { SettingsModal } from './components/SettingsModal';
+import { AuthModal } from './components/AuthModal';
+import { CatalogView } from './components/CatalogView';
+import {
+  fetchCloudSync,
+  isSupabaseConfigured,
+  mergeUserProgress,
+  pushCloudSync,
+  supabase,
+  type AuthUser,
+} from './lib/supabase';
+
+const CourseTrainer = lazy(() =>
+  import('./components/CourseTrainer').then((m) => ({ default: m.CourseTrainer }))
+);
+const AnalysisView = lazy(() =>
+  import('./components/AnalysisView').then((m) => ({ default: m.AnalysisView }))
+);
+const EndgameView = lazy(() =>
+  import('./components/EndgameView').then((m) => ({ default: m.EndgameView }))
+);
+const CourseCreatorView = lazy(() =>
+  import('./components/CourseCreatorView').then((m) => ({ default: m.CourseCreatorView }))
+);
+const OpeningReviewView = lazy(() =>
+  import('./components/OpeningReviewView').then((m) => ({ default: m.OpeningReviewView }))
+);
+const EcoDatabaseView = lazy(() =>
+  import('./components/EcoDatabaseView').then((m) => ({ default: m.EcoDatabaseView }))
+);
+const LeaderboardsView = lazy(() =>
+  import('./components/LeaderboardsView').then((m) => ({ default: m.LeaderboardsView }))
+);
+const BooksView = lazy(() =>
+  import('./components/BooksView').then((m) => ({ default: m.BooksView }))
+);
+const LearningPathView = lazy(() =>
+  import('./components/LearningPathView').then((m) => ({ default: m.LearningPathView }))
+);
+const ProfileView = lazy(() =>
+  import('./components/ProfileView').then((m) => ({ default: m.ProfileView }))
+);
+
+const VALID_ROUTES = new Set<AppRoute>([
+  'catalog',
+  'trainer',
+  'analysis',
+  'endgames',
+  'review',
+  'creator',
+  'leaderboards',
+  'eco',
+  'books',
+  'path',
+  'profile',
+]);
+
+interface NavHistoryState {
+  route: AppRoute;
+  courseId?: string | null;
+  bookId?: string | null;
+}
+
+function parseUrlLocation(): NavHistoryState {
+  try {
+    // Support both clean pathnames (/books/...) and any legacy hash URLs (#/books/...)
+    const fromHash = window.location.hash.replace(/^#\/?/, '').trim();
+    const fromPath = window.location.pathname.replace(/^\/+|\/+$/g, '').trim();
+    const raw = fromPath || fromHash;
+    if (!raw) return { route: 'catalog', courseId: null, bookId: null };
+    const [seg0, seg1] = raw.split('/');
+    const candidate = seg0 as AppRoute;
+    if (!VALID_ROUTES.has(candidate)) {
+      return { route: 'catalog', courseId: null, bookId: null };
+    }
+    const decodedSub = seg1 ? decodeURIComponent(seg1) : null;
+    if (candidate === 'trainer') {
+      return { route: 'trainer', courseId: decodedSub, bookId: null };
+    }
+    if (candidate === 'books') {
+      return { route: 'books', bookId: decodedSub, courseId: null };
+    }
+    return { route: candidate, courseId: null, bookId: null };
+  } catch {
+    return { route: 'catalog', courseId: null, bookId: null };
+  }
+}
+
+function buildPathUrl(state: NavHistoryState): string {
+  if (state.route === 'catalog') return '/';
+  if (state.route === 'trainer' && state.courseId) {
+    return `/trainer/${encodeURIComponent(state.courseId)}`;
+  }
+  if (state.route === 'books' && state.bookId) {
+    return `/books/${encodeURIComponent(state.bookId)}`;
+  }
+  return `/${state.route}`;
+}
+
+export function App() {
+  const initialNav = useMemo(() => parseUrlLocation(), []);
+  const [route, setRoute] = useState<AppRoute>(
+    initialNav.route === 'trainer' && !initialNav.courseId ? 'catalog' : initialNav.route
+  );
+  const [progress, setProgress] = useState<UserProgress>(() => loadProgress());
+  const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
+  const [activeCourse, setActiveCourse] = useState<Course | null>(null);
+  const [selectedBookId, setSelectedBookId] = useState<string | null>(initialNav.bookId ?? null);
+  const [selectedEndgameId, setSelectedEndgameId] = useState<string | null>(null);
+  const [analysisInitialPgn, setAnalysisInitialPgn] = useState<string | undefined>(undefined);
+
+  const courseCacheRef = useRef<Map<string, Course>>(new Map());
+  const allCoursesRef = useRef<Course[]>([]);
+  const communityCoursesRef = useRef<CommunityCuratedCourse[]>([]);
+  const pendingCourseIdRef = useRef<string | null>(
+    initialNav.route === 'trainer' ? initialNav.courseId ?? null : null
+  );
+
+  const [ecoOpenings, setEcoOpenings] = useState<EcoOpening[]>([]);
+  const [ecoLoading, setEcoLoading] = useState(true);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [showGlobalSettings, setShowGlobalSettings] = useState(false);
+  const [showAuthModal, setShowAuthModal] = useState(false);
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [cloudSyncState, setCloudSyncState] = useState<'idle' | 'syncing' | 'synced'>('idle');
+  const cloudHydratedRef = useRef(false);
+  const latestProgressRef = useRef(progress);
+  const latestSettingsRef = useRef(settings);
+  latestProgressRef.current = progress;
+  latestSettingsRef.current = settings;
+  // Keep heavy static-browse tabs mounted once visited for instant (<1ms) menu switching
+  const [visitedBrowseTabs, setVisitedBrowseTabs] = useState<{ catalog: boolean; eco: boolean }>(() => ({
+    catalog: initialNav.route === 'catalog',
+    eco: initialNav.route === 'eco',
+  }));
+
+  useEffect(() => {
+    if (route === 'catalog' && !visitedBrowseTabs.catalog) {
+      setVisitedBrowseTabs((prev) => ({ ...prev, catalog: true }));
+    } else if (route === 'eco' && !visitedBrowseTabs.eco) {
+      setVisitedBrowseTabs((prev) => ({ ...prev, eco: true }));
+    }
+  }, [route, visitedBrowseTabs.catalog, visitedBrowseTabs.eco]);
+
+  const savedUsername = useMemo(() => {
+    const fromProfile = progress.profile?.username?.trim();
+    if (fromProfile) return fromProfile;
+    try {
+      return getSavedChessComUser() || ((settings.language ?? 'en') === 'en' ? 'Player' : 'Pemain');
+    } catch {
+      return (settings.language ?? 'en') === 'en' ? 'Player' : 'Pemain';
+    }
+  }, [route, progress.profile?.username]);
+
+  const avatarPiece = progress.profile?.avatarPiece ?? 'p';
+  const avatarColor = progress.profile?.avatarColor ?? 'w';
+  const avatarBg = progress.profile?.avatarBg ?? '#e4e4e7';
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/data/eco-openings.json')
+      .then((r) => (r.ok ? r.json() : []))
+      .then((data: EcoOpening[]) => {
+        if (!cancelled) {
+          setEcoOpenings(Array.isArray(data) ? data : []);
+          setEcoLoading(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setEcoLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    saveProgress(progress);
+  }, [progress]);
+
+  // Supabase Auth session listener + non-destructive local/cloud merge on sign-in
+  useEffect(() => {
+    if (!supabase) return;
+    let active = true;
+
+    const hydrateForUser = async (user: AuthUser | null) => {
+      if (!active) return;
+      setAuthUser(user);
+      if (!user) {
+        cloudHydratedRef.current = false;
+        setCloudSyncState('idle');
+        return;
+      }
+      setCloudSyncState('syncing');
+      const remote = await fetchCloudSync(user.id);
+      if (!active) return;
+      const mergedProgress = mergeUserProgress(latestProgressRef.current, remote?.progress);
+      setProgress(mergedProgress);
+      if (remote?.settings) {
+        setSettings((prev) => ({ ...prev, ...remote.settings }));
+      }
+      cloudHydratedRef.current = true;
+      await pushCloudSync(user, mergedProgress, latestSettingsRef.current);
+      if (active) setCloudSyncState('synced');
+    };
+
+    supabase.auth.getSession().then(({ data }) => {
+      hydrateForUser(data.session?.user ?? null);
+    });
+
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      hydrateForUser(session?.user ?? null);
+    });
+
+    return () => {
+      active = false;
+      sub.subscription.unsubscribe();
+    };
+  }, []);
+
+  // Debounced auto-sync to Supabase whenever signed-in user updates progress/settings
+  useEffect(() => {
+    if (!authUser || !cloudHydratedRef.current) return;
+    setCloudSyncState('syncing');
+    const timer = window.setTimeout(async () => {
+      const ok = await pushCloudSync(authUser, progress, settings);
+      setCloudSyncState(ok ? 'synced' : 'idle');
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [authUser, progress, settings]);
+
+  const handleSignOut = async () => {
+    if (!supabase) return;
+    await supabase.auth.signOut();
+    setAuthUser(null);
+    cloudHydratedRef.current = false;
+    setCloudSyncState('idle');
+  };
+
+  const isEn = (settings.language ?? 'en') === 'en';
+  const t = (id: string, en: string) => (isEn ? en : id);
+
+  useEffect(() => {
+    saveSettings(settings);
+    setEngineFlavor(settings.engineFlavor ?? 'full');
+    document.title =
+      (settings.language ?? 'en') === 'en'
+        ? 'OpenChess | Chess Opening Trainer & Game Analysis'
+        : 'OpenChess | Latihan Pembukaan & Analisis Catur';
+    document.documentElement.lang = (settings.language ?? 'en') === 'en' ? 'en' : 'id';
+  }, [settings]);
+
+  const expandedBuiltins = useMemo(
+    () =>
+      expandCoursesWithEco(BUILTIN_COURSES, ecoOpenings).map((c) =>
+        localizeCourse(c, settings.language)
+      ),
+    [ecoOpenings, settings.language]
+  );
+
+  const expandedCommunityCourses = useMemo<CommunityCuratedCourse[]>(() => {
+    const expanded = expandCoursesWithEco(COMMUNITY_CURATED_COURSES, ecoOpenings);
+    return expanded.map((c, idx) =>
+      localizeCommunityCourse(
+        {
+          ...COMMUNITY_CURATED_COURSES[idx],
+          ...c,
+        },
+        settings.language
+      )
+    );
+  }, [ecoOpenings, settings.language]);
+
+  const allCourses = useMemo(
+    () => [...progress.customCourses, ...expandedBuiltins],
+    [progress.customCourses, expandedBuiltins]
+  );
+
+  // Keep refs updated for popstate (Mouse M4 Back / M5 Forward) restoration
+  allCoursesRef.current = allCourses;
+  communityCoursesRef.current = expandedCommunityCourses;
+
+  // Restore direct #/trainer/<id> URL on first load
+  useEffect(() => {
+    const pendingId = pendingCourseIdRef.current;
+    if (!pendingId) return;
+    const found =
+      courseCacheRef.current.get(pendingId) ??
+      allCourses.find((c) => c.id === pendingId) ??
+      expandedCommunityCourses.find((c) => c.id === pendingId);
+    if (found) {
+      pendingCourseIdRef.current = null;
+      setActiveCourse(attachSavedSf19Lines(found));
+      setRoute('trainer');
+    } else if (!ecoLoading) {
+      pendingCourseIdRef.current = null;
+      setRoute('catalog');
+      window.history.replaceState({ route: 'catalog', courseId: null, bookId: null }, '', '/');
+    }
+  }, [allCourses, expandedCommunityCourses, ecoLoading]);
+
+  // Browser History API sync with clean pathname URLs (/path, /books/..., /analysis)
+  const pushHistory = (next: NavHistoryState) => {
+    const nextPath = buildPathUrl(next);
+    if (window.location.pathname !== nextPath || window.location.hash) {
+      window.history.pushState(next, '', nextPath);
+    }
+  };
+
+  useEffect(() => {
+    const initState: NavHistoryState = {
+      route: initialNav.route === 'trainer' && !initialNav.courseId ? 'catalog' : initialNav.route,
+      courseId: initialNav.courseId ?? null,
+      bookId: initialNav.bookId ?? null,
+    };
+    window.history.replaceState(initState, '', buildPathUrl(initState));
+
+    const onPopState = (e: PopStateEvent) => {
+      const state: NavHistoryState =
+        e.state && typeof e.state === 'object' && VALID_ROUTES.has(e.state.route)
+          ? (e.state as NavHistoryState)
+          : parseUrlLocation();
+
+      setMobileMenuOpen(false);
+      setSelectedBookId(state.route === 'books' ? state.bookId ?? null : null);
+
+      if (state.route === 'trainer') {
+        const cid = state.courseId ?? null;
+        const found = cid
+          ? courseCacheRef.current.get(cid) ??
+            allCoursesRef.current.find((c) => c.id === cid) ??
+            communityCoursesRef.current.find((c) => c.id === cid)
+          : null;
+        if (found) {
+          setActiveCourse(found);
+          setRoute('trainer');
+        } else {
+          setRoute('catalog');
+        }
+      } else {
+        setRoute(state.route);
+      }
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    };
+
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [initialNav]);
+
+  // Helper: append any permanently saved Stockfish 19 expanded lines for a course (deduplicated)
+  const attachSavedSf19Lines = (course: Course): Course => {
+    const saved = progress.sf19ExpandedLines?.[course.id];
+    if (!saved || saved.length === 0) return course;
+    const existingIds = new Set(course.lines.map((l) => l.id));
+    const existingKeys = new Set(course.lines.map((l) => l.moves.map((m) => m.san).join(' ')));
+    const extra = saved.filter(
+      (l) => !existingIds.has(l.id) && !existingKeys.has(l.moves.map((m) => m.san).join(' '))
+    );
+    return extra.length > 0 ? { ...course, lines: [...course.lines, ...extra] } : course;
+  };
+
+  // Keep activeCourse synced when eco expansion, language, or saved SF19 lines update
+  const syncedActiveCourse = useMemo(() => {
+    if (!activeCourse) return null;
+    const match =
+      allCourses.find((c) => c.id === activeCourse.id) ??
+      expandedCommunityCourses.find((c) => c.id === activeCourse.id);
+    const base =
+      match && match.lines.length >= activeCourse.lines.length
+        ? match
+        : localizeCourse(activeCourse, settings.language);
+    return attachSavedSf19Lines(base);
+  }, [activeCourse, allCourses, expandedCommunityCourses, progress.sf19ExpandedLines, settings.language]);
+
+  const handleRestoreBackup = (data: { progress?: UserProgress; settings?: AppSettings }) => {
+    if (data.progress) setProgress(data.progress);
+    if (data.settings) setSettings(data.settings);
+  };
+
+  const handleSelectCourse = (course: Course) => {
+    const enriched = attachSavedSf19Lines(course);
+    courseCacheRef.current.set(enriched.id, enriched);
+    setActiveCourse(enriched);
+    setSelectedBookId(null);
+    setRoute('trainer');
+    pushHistory({ route: 'trainer', courseId: enriched.id, bookId: null });
+    window.scrollTo(0, 0);
+  };
+
+  const handleUpdateActiveCourse = (updated: Course) => {
+    courseCacheRef.current.set(updated.id, updated);
+    setActiveCourse(updated);
+    const sf19Lines = updated.lines.filter((l) => l.id.startsWith('sf19-exp-'));
+    if (sf19Lines.length > 0) {
+      setProgress((prev) => ({
+        ...prev,
+        sf19ExpandedLines: {
+          ...(prev.sf19ExpandedLines ?? {}),
+          [updated.id]: sf19Lines,
+        },
+      }));
+    }
+  };
+
+  const handleNavigate = (next: AppRoute) => {
+    setRoute(next);
+    setSelectedBookId(null);
+    setMobileMenuOpen(false);
+    pushHistory({ route: next, courseId: null, bookId: null });
+    window.scrollTo(0, 0);
+  };
+
+  const handleSelectBookId = (bookId: string | null) => {
+    setSelectedBookId(bookId);
+    setRoute('books');
+    pushHistory({ route: 'books', bookId, courseId: null });
+    window.scrollTo(0, 0);
+  };
+
+  const handleUpdateSettings = (patch: Partial<AppSettings>) => {
+    setSettings((prev) => ({ ...prev, ...patch }));
+  };
+
+  const handleSaveCustomCourse = (course: Course) => {
+    setProgress((prev) => ({
+      ...prev,
+      customCourses: [course, ...prev.customCourses],
+    }));
+    handleSelectCourse(course);
+  };
+
+  const handleDeleteCustomCourse = (courseId: string) => {
+    setProgress((prev) => ({
+      ...prev,
+      customCourses: prev.customCourses.filter((c) => c.id !== courseId),
+    }));
+  };
+
+  const sidebarNavItems: Array<{
+    id: AppRoute;
+    label: string;
+    icon: NavChessIconName;
+    match: AppRoute[];
+  }> = [
+    { id: 'catalog', label: t('Beranda', 'Home'), icon: 'pawn', match: ['catalog', 'trainer', 'creator'] },
+    { id: 'path', label: t('Jalur Belajar', 'Learning Path'), icon: 'rook', match: ['path', 'endgames'] },
+    { id: 'analysis', label: 'Game Review', icon: 'queen', match: ['analysis', 'review'] },
+    { id: 'books', label: t('Buku Catur', 'Chess Books'), icon: 'bishop', match: ['books'] },
+    { id: 'eco', label: t('Komunitas', 'Community'), icon: 'grid', match: ['eco'] },
+  ];
+
+  return (
+    <div className="min-h-screen flex flex-col lg:flex-row bg-[#09090b] text-zinc-100">
+      {/* ===================================================================
+          EXACT CHESS.COM FIXED LEFT VERTICAL SIDEBAR (DESKTOP lg+)
+      =================================================================== */}
+      <aside className="hidden lg:flex flex-col justify-between w-[196px] shrink-0 bg-[#121215] border-r border-zinc-800/70 sticky top-0 h-screen select-none z-40">
+        <div className="flex flex-col py-4 px-3 gap-1">
+          {/* Brand — Crisp balanced Crowned Pawn + Wordmark */}
+          <button
+            type="button"
+            onClick={() => handleNavigate('catalog')}
+            className="flex items-center gap-2.5 px-2.5 py-2 mb-3 hover:opacity-90 transition-opacity text-left"
+            aria-label={t('Beranda OpenChess', 'OpenChess Home')}
+          >
+            <OpenChessLogo className="w-6 h-6 shrink-0" />
+            <span className="font-nunito font-black text-[19px] tracking-tight text-white leading-none">
+              OpenChess
+            </span>
+          </button>
+
+          {/* Vertical Nav Links — Crisp 18x18 Vector Chess Icons */}
+          <nav aria-label={t('Navigasi utama', 'Main navigation')} className="flex flex-col gap-0.5">
+            {sidebarNavItems.map((item) => {
+              const active = item.match.includes(route);
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleNavigate(item.id)}
+                  className={`h-10 px-2.5 rounded-lg flex items-center gap-3 text-[13.5px] font-nunito font-bold transition-colors text-left ${
+                    active
+                      ? 'bg-[#202026] text-white'
+                      : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/45'
+                  }`}
+                >
+                  <NavChessIcon
+                    name={item.icon}
+                    className={`w-[18px] h-[18px] shrink-0 transition-colors ${
+                      active ? 'text-white' : 'text-zinc-400'
+                    }`}
+                  />
+                  <span className="truncate">{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        {/* Bottom Pinned Records, Account Sync & Profile */}
+        <div className="p-3 border-t border-zinc-800/70 space-y-1.5">
+          <button
+            type="button"
+            onClick={() => handleNavigate('leaderboards')}
+            className={`w-full h-9 px-2.5 rounded-lg flex items-center justify-between text-xs font-nunito font-bold transition-colors ${
+              route === 'leaderboards'
+                ? 'bg-[#202026] text-white'
+                : 'text-zinc-400 hover:text-white hover:bg-zinc-800/45'
+            }`}
+          >
+            <span className="flex items-center gap-2.5">
+              <Trophy className="w-4 h-4 shrink-0" />
+              {t('Rekor', 'Records')}
+            </span>
+            <span className="font-mono text-[11px] text-amber-400 flex items-center gap-0.5">
+              <Flame className="w-3.5 h-3.5 fill-amber-500" />
+              {progress.streak.count}
+            </span>
+          </button>
+
+          {!authUser ? (
+            isSupabaseConfigured && (
+              <button
+                type="button"
+                onClick={() => setShowAuthModal(true)}
+                className="w-full h-9 px-2.5 rounded-lg flex items-center gap-2.5 text-xs font-nunito font-bold text-zinc-300 hover:text-white bg-zinc-800/45 hover:bg-zinc-800 transition-colors"
+              >
+                <LogIn className="w-4 h-4 text-[#81b64c] shrink-0" />
+                <span className="truncate">{t('Masuk / Sync', 'Sign In')}</span>
+              </button>
+            )
+          ) : (
+            <div className="w-full h-8 px-2.5 rounded-lg flex items-center justify-between text-[11px] text-zinc-400">
+              <span className="flex items-center gap-1.5 truncate">
+                <Cloud
+                  className={`w-3.5 h-3.5 shrink-0 ${
+                    cloudSyncState === 'syncing' ? 'text-amber-400 animate-pulse' : 'text-[#81b64c]'
+                  }`}
+                />
+                <span className="truncate">
+                  {cloudSyncState === 'syncing'
+                    ? t('Menyinkronkan...', 'Syncing...')
+                    : t('Tersinkron', 'Cloud Synced')}
+                </span>
+              </span>
+              <button
+                type="button"
+                onClick={handleSignOut}
+                className="p-1 rounded hover:text-white transition shrink-0"
+                title={t('Keluar', 'Sign Out')}
+                aria-label={t('Keluar', 'Sign Out')}
+              >
+                <LogOut className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
+          <div
+            className={`flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg border transition-colors ${
+              route === 'profile'
+                ? 'bg-[#202026] border-zinc-700'
+                : 'bg-[#18181c] border-zinc-800/70'
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => handleNavigate('profile')}
+              className="flex items-center gap-2 min-w-0 flex-1 text-left"
+              title={t('Buka halaman profil', 'Open profile page')}
+            >
+              <div
+                className="size-7 rounded-md p-0.5 shrink-0"
+                style={{ backgroundColor: avatarBg }}
+              >
+                <ChessPieceSvg
+                  type={avatarPiece}
+                  color={avatarColor}
+                  styleVariant={settings.pieceStyle}
+                />
+              </div>
+              <span className="font-nunito font-bold text-xs text-zinc-100 truncate">
+                {savedUsername}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowGlobalSettings(true)}
+              className="p-1.5 rounded-md text-zinc-400 hover:text-white hover:bg-zinc-800 transition shrink-0"
+              title={t('Pengaturan', 'Settings')}
+              aria-label={t('Pengaturan', 'Settings')}
+            >
+              <Settings className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      {/* ===================================================================
+          MOBILE TOP BAR + SLIDE-DOWN MENU (< lg)
+      =================================================================== */}
+      <header className="lg:hidden sticky top-0 z-40 w-full bg-[#121215]/95 backdrop-blur-md border-b border-zinc-800/70 px-4">
+        <div className="h-14 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              className="p-1.5 rounded-lg text-zinc-300 hover:bg-zinc-800"
+              aria-label={t('Menu navigasi', 'Navigation menu')}
+            >
+              {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleNavigate('catalog')}
+              className="flex items-center gap-2"
+            >
+              <OpenChessLogo className="w-6 h-6 shrink-0" />
+              <span className="font-nunito font-black text-lg text-white">OpenChess</span>
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => handleNavigate('leaderboards')}
+              className="h-8 px-2.5 rounded-lg bg-[#18181c] border border-zinc-800 flex items-center gap-1 text-xs font-mono font-bold text-white"
+            >
+              <Flame className="w-3.5 h-3.5 text-amber-400 fill-amber-500" />
+              {progress.streak.count}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowGlobalSettings(true)}
+              className="p-1.5 rounded-lg text-zinc-400 hover:text-white"
+              aria-label={t('Pengaturan', 'Settings')}
+            >
+              <Settings className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {mobileMenuOpen && (
+          <nav className="pb-3 pt-1 grid grid-cols-2 gap-1.5 border-t border-zinc-800/60">
+            {sidebarNavItems.map((item) => {
+              const active = item.match.includes(route);
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleNavigate(item.id)}
+                  className={`h-9 px-3 rounded-lg flex items-center gap-2.5 text-xs font-nunito font-bold ${
+                    active ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  <NavChessIcon name={item.icon} className="w-4 h-4 shrink-0" />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => handleNavigate('leaderboards')}
+              className={`h-9 px-3 rounded-lg flex items-center gap-2.5 text-xs font-nunito font-bold ${
+                route === 'leaderboards' ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              <Trophy className="w-4 h-4 shrink-0" />
+              <span>{t('Rekor', 'Records')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleNavigate('profile')}
+              className={`h-9 px-3 rounded-lg flex items-center gap-2.5 text-xs font-nunito font-bold ${
+                route === 'profile' ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              <span
+                className="size-4 rounded-[3px] p-[1px] shrink-0 inline-flex items-center justify-center"
+                style={{ backgroundColor: avatarBg }}
+              >
+                <ChessPieceSvg
+                  type={avatarPiece}
+                  color={avatarColor}
+                  styleVariant={settings.pieceStyle}
+                />
+              </span>
+              <span className="truncate">{t('Profil', 'Profile')} ({savedUsername})</span>
+            </button>
+          </nav>
+        )}
+      </header>
+
+      {/* Main Content Column */}
+      <div className="flex-1 min-w-0 flex flex-col min-h-screen">
+      <main className="flex-1">
+        <Suspense
+          fallback={
+            <div className="min-h-[60vh] flex items-center justify-center">
+              <div className="w-6 h-6 rounded-full border-2 border-zinc-700 border-t-[#81b64c] animate-spin" />
+            </div>
+          }
+        >
+        {visitedBrowseTabs.catalog && (
+          <div className={route === 'catalog' ? '' : 'hidden'}>
+            <CatalogView
+              courses={allCourses}
+              ecoOpenings={ecoOpenings}
+              ecoLoading={ecoLoading}
+              progress={progress}
+              settings={settings}
+              onSelectCourse={handleSelectCourse}
+              onNavigate={handleNavigate}
+              onDeleteCustomCourse={handleDeleteCustomCourse}
+            />
+          </div>
+        )}
+
+        {route === 'trainer' && syncedActiveCourse && (
+          <CourseTrainer
+            course={syncedActiveCourse}
+            progress={progress}
+            settings={settings}
+            onBack={() => handleNavigate('catalog')}
+            onUpdateSettings={handleUpdateSettings}
+            onRestoreBackup={handleRestoreBackup}
+            onSetDepth={(courseId: string, depth: DepthLevel) =>
+              setProgress((prev) => setCourseDepthPref(prev, courseId, depth))
+            }
+            onMarkLearned={(courseId: string, lineId: string) =>
+              setProgress((prev) => markLineLearned(prev, courseId, lineId))
+            }
+            onRecordPractice={(courseId: string, lineId: string, rating: 1 | 2 | 3 | 4) =>
+              setProgress((prev) => recordPracticeReview(prev, courseId, lineId, rating))
+            }
+            onRecordLeaderboard={(mode, course, score) =>
+              setProgress((prev) => addLeaderboardScore(prev, mode, course, score))
+            }
+            onUpdateArenaRating={(courseId, newRating) =>
+              setProgress((prev) =>
+                touchDailyStreak({
+                  ...prev,
+                  arenaRating: { ...prev.arenaRating, [courseId]: newRating },
+                })
+              )
+            }
+            onResetCourse={(courseId) =>
+              setProgress((prev) => resetCourseProgress(prev, courseId))
+            }
+            onUpdateCourse={handleUpdateActiveCourse}
+            onGoToMiddlegame={() => handleNavigate('path')}
+          />
+        )}
+
+        {route === 'path' && (
+          <LearningPathView
+            courses={allCourses}
+            progress={progress}
+            settings={settings}
+            onUpdateSettings={handleUpdateSettings}
+            onRestoreBackup={handleRestoreBackup}
+            onSelectCourse={handleSelectCourse}
+            onNavigate={handleNavigate}
+            onOpenEndgame={(challengeId) => {
+              setSelectedEndgameId(challengeId);
+              handleNavigate('endgames');
+            }}
+            onCompleteMiddlegame={(challengeId, eloDelta) =>
+              setProgress((prev) => {
+                const existing = prev.completedMiddlegames ?? [];
+                const already = existing.includes(challengeId);
+                return touchDailyStreak({
+                  ...prev,
+                  middlegameRating: already
+                    ? prev.middlegameRating ?? 800
+                    : (prev.middlegameRating ?? 800) + eloDelta,
+                  completedMiddlegames: already ? existing : [...existing, challengeId],
+                });
+              })
+            }
+          />
+        )}
+
+        {route === 'analysis' && (
+          <AnalysisView
+            settings={settings}
+            progress={progress}
+            onUpdateSettings={handleUpdateSettings}
+            onRestoreBackup={handleRestoreBackup}
+            initialPgn={analysisInitialPgn}
+          />
+        )}
+
+        {route === 'endgames' && (
+          <EndgameView
+            progress={progress}
+            settings={settings}
+            initialChallengeId={selectedEndgameId}
+            onConsumeInitialChallenge={() => setSelectedEndgameId(null)}
+            onUpdateSettings={handleUpdateSettings}
+            onRestoreBackup={handleRestoreBackup}
+            onCompleteEndgame={(challengeId, eloDelta) =>
+              setProgress((prev) => {
+                const already = prev.completedEndgames.includes(challengeId);
+                return touchDailyStreak({
+                  ...prev,
+                  endgameRating: already ? prev.endgameRating : prev.endgameRating + eloDelta,
+                  completedEndgames: already
+                    ? prev.completedEndgames
+                    : [...prev.completedEndgames, challengeId],
+                });
+              })
+            }
+          />
+        )}
+
+        {route === 'books' && (
+          <BooksView
+            settings={settings}
+            progress={progress}
+            selectedBookId={selectedBookId}
+            onSelectBookId={handleSelectBookId}
+            onTrainChapter={handleSelectCourse}
+            onAnalyzePgn={(pgn) => {
+              setAnalysisInitialPgn(pgn);
+              handleNavigate('analysis');
+            }}
+            onCompleteChapter={(chapterId) =>
+              setProgress((prev) => {
+                const existing = prev.completedBookChapters ?? [];
+                if (existing.includes(chapterId)) return prev;
+                return touchDailyStreak({
+                  ...prev,
+                  completedBookChapters: [...existing, chapterId],
+                });
+              })
+            }
+          />
+        )}
+
+        {route === 'creator' && (
+          <CourseCreatorView
+            settings={settings}
+            existingCourses={allCourses}
+            onUpdateSettings={handleUpdateSettings}
+            onSaveCourse={handleSaveCustomCourse}
+          />
+        )}
+
+        {route === 'review' && (
+          <OpeningReviewView
+            settings={settings}
+            onOpenInAnalysis={(pgn) => {
+              setAnalysisInitialPgn(pgn);
+              handleNavigate('analysis');
+            }}
+            onTrainFromGame={handleSelectCourse}
+          />
+        )}
+
+        {visitedBrowseTabs.eco && (
+          <div className={route === 'eco' ? '' : 'hidden'}>
+            <EcoDatabaseView
+              ecoOpenings={ecoOpenings}
+              customCourses={progress.customCourses}
+              curatedCommunityCourses={expandedCommunityCourses}
+              loading={ecoLoading}
+              progress={progress}
+              settings={settings}
+              onSelectCourse={handleSelectCourse}
+              onNavigate={handleNavigate}
+              onToggleFavorite={(id) =>
+                setProgress((prev) => {
+                  const exists = prev.favoriteIds.includes(id);
+                  return {
+                    ...prev,
+                    favoriteIds: exists
+                      ? prev.favoriteIds.filter((x) => x !== id)
+                      : [...prev.favoriteIds, id],
+                  };
+                })
+              }
+            />
+          </div>
+        )}
+
+        {route === 'leaderboards' && (
+          <LeaderboardsView
+            progress={progress}
+            courses={[...allCourses, ...expandedCommunityCourses]}
+            onSelectCourse={handleSelectCourse}
+            language={settings.language}
+          />
+        )}
+
+        {route === 'profile' && (
+          <ProfileView
+            progress={progress}
+            settings={settings}
+            courses={[...allCourses, ...expandedCommunityCourses]}
+            authEmail={authUser?.email ?? null}
+            cloudSyncState={cloudSyncState}
+            onOpenAuth={isSupabaseConfigured ? () => setShowAuthModal(true) : undefined}
+            onSignOut={handleSignOut}
+            onUpdateProgress={(updater) => setProgress((prev) => updater(prev))}
+            onUpdateSettings={handleUpdateSettings}
+            onOpenAdvancedSettings={() => setShowGlobalSettings(true)}
+            onRestoreBackup={handleRestoreBackup}
+          />
+        )}
+        </Suspense>
+      </main>
+
+      {/* Structured clean dark footer on browse pages */}
+      {route !== 'trainer' && route !== 'creator' && route !== 'endgames' && route !== 'analysis' && (
+        <footer className="border-t border-zinc-800/70 bg-[#0b0b0e] mt-16 px-4 sm:px-8 pt-10 pb-8">
+          <div className="max-w-[1360px] mx-auto">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-8 pb-8">
+              {/* Col 1: Brand */}
+              <div className="col-span-2 md:col-span-1 space-y-3">
+                <button
+                  type="button"
+                  onClick={() => handleNavigate('catalog')}
+                  className="flex items-center gap-2 hover:opacity-90 transition-opacity"
+                >
+                  <OpenChessLogo className="w-5 h-5 shrink-0" />
+                  <span className="font-nunito font-black text-lg tracking-tight text-white">
+                    OpenChess
+                  </span>
+                </button>
+              </div>
+
+              {/* Col 2: Latihan */}
+              <div className="space-y-2.5">
+                <h3 className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+                  {t('Latihan', 'Train')}
+                </h3>
+                <ul className="space-y-2 text-sm text-zinc-400">
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => handleNavigate('path')}
+                      className="hover:text-white transition-colors"
+                    >
+                      {t('Jalur Belajar', 'Learning Path')}
+                    </button>
+                  </li>
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => handleNavigate('catalog')}
+                      className="hover:text-white transition-colors"
+                    >
+                      {t(`Pembukaan (${allCourses.length})`, `Openings (${allCourses.length})`)}
+                    </button>
+                  </li>
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => handleNavigate('books')}
+                      className="hover:text-white transition-colors"
+                    >
+                      {t('Buku Catur', 'Chess Books')}
+                    </button>
+                  </li>
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => handleNavigate('endgames')}
+                      className="hover:text-white transition-colors"
+                    >
+                      Endgame Arena
+                    </button>
+                  </li>
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => handleNavigate('eco')}
+                      className="hover:text-white transition-colors"
+                    >
+                      {t('Course Komunitas', 'Community Courses')}
+                    </button>
+                  </li>
+                </ul>
+              </div>
+
+              {/* Col 3: Analisis & Tools */}
+              <div className="space-y-2.5">
+                <h3 className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+                  {t('Analisis', 'Analysis')}
+                </h3>
+                <ul className="space-y-2 text-sm text-zinc-400">
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => handleNavigate('analysis')}
+                      className="hover:text-white transition-colors"
+                    >
+                      Game Review
+                    </button>
+                  </li>
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => handleNavigate('review')}
+                      className="hover:text-white transition-colors"
+                    >
+                      Opening Review
+                    </button>
+                  </li>
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => handleNavigate('creator')}
+                      className="hover:text-white transition-colors"
+                    >
+                      {t('Buat Course', 'Create Course')}
+                    </button>
+                  </li>
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => handleNavigate('leaderboards')}
+                      className="hover:text-white transition-colors"
+                    >
+                      {t('Rekor & Jadwal Ulang', 'Records & Review')}
+                    </button>
+                  </li>
+                </ul>
+              </div>
+
+              {/* Col 4: Ringkasan Lokal */}
+              <div className="space-y-2.5">
+                <h3 className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+                  {t('Ringkasan', 'Overview')}
+                </h3>
+                <div className="space-y-1.5 text-xs font-mono text-zinc-400">
+                  <div className="flex items-center justify-between max-w-[200px]">
+                    <span className="text-zinc-500">{t('Dipelajari', 'Learned')}</span>
+                    <span className="text-zinc-200 font-bold">
+                      {Object.keys(progress.learnedLines).length} {t('line', 'lines')}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between max-w-[200px]">
+                    <span className="text-zinc-500">Endgame</span>
+                    <span className="text-zinc-200 font-bold">{progress.endgameRating} Elo</span>
+                  </div>
+                  <div className="flex items-center justify-between max-w-[200px]">
+                    <span className="text-zinc-500">Streak</span>
+                    <span className="text-zinc-200 font-bold">
+                      {progress.streak.count}{' '}
+                      {isEn ? (progress.streak.count === 1 ? 'day' : 'days') : 'hari'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Bottom Meta Strip + Language Toggle */}
+            <div className="pt-6 border-t border-zinc-800/60 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-zinc-500">
+              <span>© {new Date().getFullYear()} OpenChess</span>
+              <div className="flex flex-wrap items-center justify-center gap-4">
+                <div className="inline-flex items-center gap-2 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => handleUpdateSettings({ language: 'id' })}
+                    className={`transition-colors ${
+                      !isEn ? 'text-white font-bold' : 'text-zinc-500 hover:text-zinc-200'
+                    }`}
+                  >
+                    Bahasa Indonesia
+                  </button>
+                  <span className="text-zinc-700">·</span>
+                  <button
+                    type="button"
+                    onClick={() => handleUpdateSettings({ language: 'en' })}
+                    className={`transition-colors ${
+                      isEn ? 'text-white font-bold' : 'text-zinc-500 hover:text-zinc-200'
+                    }`}
+                  >
+                    English
+                  </button>
+                </div>
+                <span className="text-zinc-700 hidden sm:inline">|</span>
+                <button
+                  type="button"
+                  onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+                  className="text-zinc-400 hover:text-white transition-colors font-nunito font-bold"
+                >
+                  {t('Ke atas ↑', 'Back to top ↑')}
+                </button>
+              </div>
+            </div>
+          </div>
+        </footer>
+      )}
+      </div>
+
+      <SettingsModal
+        open={showGlobalSettings}
+        onClose={() => setShowGlobalSettings(false)}
+        settings={settings}
+        onUpdateSettings={handleUpdateSettings}
+        progress={progress}
+        onRestoreBackup={handleRestoreBackup}
+      />
+
+      <AuthModal
+        open={showAuthModal}
+        onClose={() => setShowAuthModal(false)}
+        language={settings.language}
+      />
+    </div>
+  );
+}
+
+export default App;

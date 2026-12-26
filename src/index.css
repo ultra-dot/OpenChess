@@ -1,0 +1,160 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-nunito: 'Nunito', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    --soft: #1c1c20;
+    --soft-hover: #26262b;
+    --soft-lit: hsl(240 5% 21%);
+    --soft-ink: hsl(240 5% 84%);
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: #09090b;
+    color: #f4f4f5;
+    overflow-x: hidden;
+  }
+
+  .font-nunito {
+    font-family: var(--font-nunito);
+  }
+
+  .font-mono {
+    font-family: var(--font-mono);
+  }
+
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']),
+  a[href],
+  select:not(:disabled) {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  select:disabled {
+    cursor: not-allowed;
+  }
+
+  :focus-visible {
+    outline: 2px solid #8b5cf6;
+    outline-offset: 2px;
+  }
+}
+
+/* Tactile dark soft button */
+.cr-soft-btn {
+  background-color: var(--soft);
+  color: var(--soft-ink);
+  box-shadow:
+    inset 0 1px 0 var(--soft-lit),
+    0 1px 2px hsl(0 0% 0% / 0.6),
+    0 2px 6px hsl(0 0% 0% / 0.35);
+  transition: background-color 140ms ease, color 140ms ease, transform 100ms ease;
+}
+.cr-soft-btn:hover:not(:disabled) {
+  background-color: var(--soft-hover);
+  color: #ffffff;
+}
+.cr-soft-btn:active:not(:disabled) {
+  background-color: #161619;
+  transform: translateY(0.5px);
+}
+
+/* Glossy blue primary CTA */
+.cr-blue-btn {
+  position: relative;
+  background: radial-gradient(114.65% 114.65% at 9.73% 17.27%, #60a5fa 0%, #1d4ed8 100%);
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.38),
+    0 1px 3px rgba(0, 0, 0, 0.65),
+    0 2px 10px rgba(29, 78, 216, 0.35);
+  transition: filter 140ms ease, transform 100ms ease;
+}
+.cr-blue-btn:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+.cr-blue-btn:active:not(:disabled) {
+  transform: translateY(0.5px);
+}
+
+/* Vivid violet Learn button */
+.cr-violet-btn {
+  position: relative;
+  background: radial-gradient(114.65% 114.65% at 9.73% 17.27%, #8b5cf6 0%, #6d28d9 100%);
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    0 2px 8px rgba(0, 0, 0, 0.55);
+  transition: filter 140ms ease, transform 100ms ease;
+}
+.cr-violet-btn:hover:not(:disabled) {
+  filter: brightness(1.07);
+}
+.cr-violet-btn:active:not(:disabled) {
+  transform: translateY(0.5px);
+}
+
+/* Emerald Start Building CTA */
+.cr-emerald-btn {
+  position: relative;
+  background: radial-gradient(114.65% 114.65% at 9.73% 17.27%, #34d399 0%, #047857 100%);
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    0 2px 8px rgba(0, 0, 0, 0.5);
+  transition: filter 140ms ease, transform 100ms ease;
+}
+.cr-emerald-btn:hover:not(:disabled) {
+  filter: brightness(1.07);
+}
+.cr-emerald-btn:active:not(:disabled) {
+  transform: translateY(0.5px);
+}
+
+/* Recessed dark input well */
+.cr-well {
+  background-color: hsl(240 7% 6%);
+  box-shadow: inset 0 2px 3px hsl(0 0% 0% / 0.55);
+}
+
+/* Course card surface with subtle top-lit edge */
+.cr-card {
+  position: relative;
+  background: radial-gradient(114.65% 114.65% at 9.73% 17.27%, #232328 0%, #121215 100%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 2px 10px rgba(0, 0, 0, 0.45);
+  transition: border-color 160ms ease, transform 160ms ease;
+  content-visibility: auto;
+  contain-intrinsic-size: 1px 210px;
+}
+.cr-card:hover {
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+/* Crimson title badge (GM/ECO style) */
+.cr-badge-crimson {
+  background: radial-gradient(114.65% 114.65% at 9.73% 17.27%, #a33d3d 0%, #7f1d1d 100%);
+  color: #fffbeb;
+}
+
+/* Neutral zinc scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #27272a;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #3f3f46;
+}
