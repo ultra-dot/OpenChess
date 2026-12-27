@@ -36,7 +36,7 @@ import { SettingsModal } from './SettingsModal';
 import { evaluateFenAsync, formatEvalScore } from '../lib/engine';
 import { expandCourseWithStockfish } from '../lib/courseExpander';
 import { pickHumanArenaMove } from '../lib/lichess';
-import { formatDueRelative, gradeLinePerformance } from '../lib/fsrs';
+import { gradeLinePerformance } from '../lib/fsrs';
 import { playChessSound } from '../lib/sound';
 import { lineKey } from '../lib/storage';
 import { translateColor } from '../lib/i18n';
@@ -1078,7 +1078,6 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
       : 'text-[17.5px]';
 
   const learnedCount = learnedInCourse.length;
-  const currentFsrs = progress.fsrsCards[lineKey(course.id, currentLine.id)];
 
   const secondaryModes: Array<{
     id: TrainingMode;
@@ -1244,7 +1243,7 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
             {/* Line selector #1 ⌄ (or live Time / Drill badge) */}
             {mode === 'timetrial' ? (
               <span className="font-mono text-xs font-bold text-amber-300 bg-zinc-800 px-2 py-1 rounded-lg flex items-center gap-1">
-                <Clock className="w-3.5 h-3.5" /> {timeLeft}s · {trialScore}
+                <Clock className="w-3.5 h-3.5" /> {timeLeft}s
               </span>
             ) : mode === 'drill' ? (
               <span className="font-mono text-xs font-bold text-amber-300 bg-zinc-800 px-2 py-1 rounded-lg">
@@ -1385,12 +1384,6 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
 
                 {mode === 'arena' && arenaLastOpponentInfo && (
                   <p className="mt-2 text-xs font-mono text-zinc-600">{arenaLastOpponentInfo}</p>
-                )}
-
-                {currentFsrs && mode === 'practice' && !lineComplete && (
-                  <p className="mt-2 text-[11px] font-mono text-zinc-500">
-                    {t('Ulang', 'Due')}: {formatDueRelative(currentFsrs.due)}
-                  </p>
                 )}
 
                 {/* Arena finished summary */}
