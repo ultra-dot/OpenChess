@@ -10,6 +10,7 @@ import {
 import type {
   AppSettings,
   BoardTheme,
+  CloudSyncState,
   Course,
   EngineFlavor,
   PieceStyle,
@@ -31,9 +32,12 @@ interface ProfileViewProps {
   settings: AppSettings;
   courses: Course[];
   authEmail?: string | null;
-  cloudSyncState?: 'idle' | 'syncing' | 'synced';
+  cloudSyncState?: CloudSyncState;
   onOpenAuth?: () => void;
   onSignOut?: () => void;
+  onRetrySync?: () => void;
+  onDeleteCloudData?: () => Promise<boolean>;
+  onOpenPasswordChange?: () => void;
   onUpdateProgress: (updater: (prev: UserProgress) => UserProgress) => void;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onOpenAdvancedSettings: () => void;
@@ -96,6 +100,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   cloudSyncState = 'idle',
   onOpenAuth,
   onSignOut,
+  onRetrySync,
+  onDeleteCloudData,
+  onOpenPasswordChange,
   onUpdateProgress,
   onUpdateSettings,
   onOpenAdvancedSettings,
@@ -125,6 +132,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const t = (id: string, en: string) => (isEn ? en : id);
   const [moreOpen, setMoreOpen] = useState(true);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmDeleteCloud, setConfirmDeleteCloud] = useState(false);
   const [backupNotice, setBackupNotice] = useState<string | null>(null);
   const [chessComStats, setChessComStats] = useState<ChessComPlayerStats | null>(null);
   const [loadingStats, setLoadingStats] = useState(false);
@@ -323,11 +331,24 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const handleResetProgress = () => {
     onUpdateProgress((prev) => ({
       ...DEFAULT_PROGRESS,
+      resetAt: Date.now(),
       profile: prev.profile,
     }));
     setConfirmReset(false);
     setBackupNotice(t('Seluruh progres latihan berhasil direset.', 'All training progress has been reset.'));
     window.setTimeout(() => setBackupNotice(null), 3000);
+  };
+
+  const handleDeleteCloud = async () => {
+    if (!onDeleteCloudData) return;
+    const ok = await onDeleteCloudData();
+    setConfirmDeleteCloud(false);
+    setBackupNotice(
+      ok
+        ? t('Data cloud berhasil dihapus.', 'Cloud data deleted.')
+        : t('Gagal menghapus data cloud. Coba lagi.', 'Failed to delete cloud data. Try again.')
+    );
+    window.setTimeout(() => setBackupNotice(null), 3200);
   };
 
   const currentThemeMeta =
@@ -430,11 +451,21 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <>
                 <span className="text-[11px] font-mono text-zinc-400">
                   {authEmail} ·{' '}
-                  <span className="text-[#81b64c]">
-                    {cloudSyncState === 'syncing'
-                      ? t('Menyinkronkan...', 'Syncing...')
-                      : t('Cloud Tersinkron', 'Cloud Synced')}
-                  </span>
+                  {cloudSyncState === 'error' ? (
+                    <button
+                      type="button"
+                      onClick={onRetrySync}
+                      className="text-red-400 hover:text-red-300 underline"
+                    >
+                      {t('Gagal sinkron · Coba lagi', 'Sync failed · Retry')}
+                    </button>
+                  ) : (
+                    <span className={cloudSyncState === 'syncing' ? 'text-amber-400' : 'text-[#81b64c]'}>
+                      {cloudSyncState === 'syncing'
+                        ? t('Menyinkronkan...', 'Syncing...')
+                        : t('Cloud Tersinkron', 'Cloud Synced')}
+                    </span>
+                  )}
                 </span>
                 {onSignOut && (
                   <button
@@ -488,7 +519,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       {/* =====================================================================
           2.5. LIVE CHESS.COM RATINGS (Clean Monochrome 4-Tile Strip)
       ===================================================================== */}
-      {initialUsername.toLowerCase() !== 'pemain' && (
+      {initialUsername.toLowerCase() !== 'pemain' && initialUsername.toLowerCase() !== 'player' && (
         <section className="space-y-2.5">
           <div className="flex items-center justify-between text-xs text-zinc-400">
             <span className="font-semibold">
@@ -951,6 +982,44 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 onChange={handleImportBackup}
                 className="hidden"
               />
+              {authEmail && onOpenPasswordChange && (
+                <button
+                  type="button"
+                  onClick={onOpenPasswordChange}
+                  className="hover:text-white transition"
+                >
+                  {t('Ubah Password', 'Change Password')}
+                </button>
+              )}
+              {authEmail && onDeleteCloudData && (
+                !confirmDeleteCloud ? (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteCloud(true)}
+                    className="hover:text-red-400 transition"
+                  >
+                    {t('Hapus Data Cloud', 'Delete Cloud Data')}
+                  </button>
+                ) : (
+                  <span className="inline-flex items-center gap-2 text-red-400">
+                    {t('Hapus data cloud?', 'Delete cloud data?')}
+                    <button
+                      type="button"
+                      onClick={handleDeleteCloud}
+                      className="font-bold underline hover:text-red-300"
+                    >
+                      {t('Ya, Hapus', 'Yes, Delete')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteCloud(false)}
+                      className="text-zinc-400 hover:text-white"
+                    >
+                      {t('Batal', 'Cancel')}
+                    </button>
+                  </span>
+                )
+              )}
               {!confirmReset ? (
                 <button
                   type="button"

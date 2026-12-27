@@ -94,6 +94,8 @@ export interface LeaderboardEntry {
   date: number;
 }
 
+export type CloudSyncState = 'idle' | 'syncing' | 'synced' | 'error';
+
 export interface SavedGameReview {
   id: string;
   white: string;
@@ -131,6 +133,8 @@ export interface UserProgress {
   favoriteIds: string[];
   sf19ExpandedLines?: Record<string, OpeningLine[]>; // courseId -> Stockfish 19 generated lines
   activityLog?: Record<string, number>; // YYYY-MM-DD -> sessions/drills completed
+  /** Epoch ms when the user explicitly reset progress (prevents stale devices from resurrecting old data) */
+  resetAt?: number;
   profile?: {
     username: string;
     bio: string;

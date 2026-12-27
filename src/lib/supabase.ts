@@ -12,6 +12,7 @@ export const isSupabaseConfigured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
 export const supabase: SupabaseClient | null = isSupabaseConfigured
   ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
       auth: {
+        flowType: 'pkce',
         persistSession: true,
         autoRefreshToken: true,
         detectSessionInUrl: true,
@@ -23,14 +24,53 @@ export type AuthSession = Session;
 export type AuthUser = User;
 
 /**
+ * Hydrate a clean UserProgress from remote cloud data (used when switching accounts
+ * so previous account's local data is NEVER merged into a different user's account).
+ */
+export function normalizeRemoteProgress(remote?: Partial<UserProgress> | null): UserProgress {
+  if (!remote) return { ...DEFAULT_PROGRESS };
+  return {
+    ...DEFAULT_PROGRESS,
+    ...remote,
+    learnedLines: { ...(remote.learnedLines ?? {}) },
+    fsrsCards: { ...(remote.fsrsCards ?? {}) },
+    courseDepth: { ...(remote.courseDepth ?? {}) },
+    arenaRating: { ...(remote.arenaRating ?? {}) },
+    completedMiddlegames: [...(remote.completedMiddlegames ?? [])],
+    completedEndgames: [...(remote.completedEndgames ?? [])],
+    completedBookChapters: [...(remote.completedBookChapters ?? [])],
+    reviewedGames: [...(remote.reviewedGames ?? [])].slice(0, 25),
+    favoriteIds: [...(remote.favoriteIds ?? [])],
+    customCourses: [...(remote.customCourses ?? [])],
+    sf19ExpandedLines: { ...(remote.sf19ExpandedLines ?? {}) },
+    activityLog: { ...(remote.activityLog ?? {}) },
+    leaderboard: [...(remote.leaderboard ?? [])].slice(0, 100),
+    streak: { ...DEFAULT_PROGRESS.streak, ...(remote.streak ?? {}) },
+    profile: {
+      ...DEFAULT_PROGRESS.profile!,
+      ...(remote.profile ?? {}),
+    },
+  };
+}
+
+/**
  * Non-destructive merge between local guest progress and cloud progress.
- * Guarantees signing in never loses locally learned lines, completed chapters, or ratings.
+ * Respects explicit `resetAt` timestamps so a reset on one device is never undone by stale caches.
  */
 export function mergeUserProgress(
   local: UserProgress,
   remote?: Partial<UserProgress> | null
 ): UserProgress {
   if (!remote) return local;
+
+  const localReset = local.resetAt ?? 0;
+  const remoteReset = remote.resetAt ?? 0;
+  if (remoteReset > localReset) {
+    return normalizeRemoteProgress(remote);
+  }
+  if (localReset > remoteReset) {
+    return local;
+  }
 
   const mergedLearned: Record<string, boolean> = {
     ...(remote.learnedLines ?? {}),
@@ -161,6 +201,16 @@ export async function fetchCloudSync(userId: string): Promise<{
     progress: (data.progress_json as Partial<UserProgress>) ?? null,
     settings: (data.settings_json as Partial<AppSettings>) ?? null,
   };
+}
+
+export async function deleteCloudSync(userId: string): Promise<boolean> {
+  if (!supabase) return false;
+  const { error } = await supabase.from('user_sync').delete().eq('user_id', userId);
+  if (error) {
+    logger.warn('CloudSync', 'Failed to delete cloud state', { code: error.code });
+    return false;
+  }
+  return true;
 }
 
 export async function pushCloudSync(

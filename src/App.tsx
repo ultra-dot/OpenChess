@@ -3,6 +3,7 @@ import { Cloud, Flame, LogIn, LogOut, Settings, Trophy } from 'lucide-react';
 import type {
   AppRoute,
   AppSettings,
+  CloudSyncState,
   Course,
   DepthLevel,
   EcoOpening,
@@ -16,7 +17,10 @@ import { localizeCommunityCourse, localizeCourse } from './lib/contentI18n';
 import { setEngineFlavor } from './lib/engine';
 import {
   addLeaderboardScore,
+  clearLocalAccountProgress,
+  DEFAULT_PROGRESS,
   getSavedChessComUser,
+  getStoredOwnerUid,
   loadProgress,
   loadSettings,
   markLineLearned,
@@ -25,6 +29,7 @@ import {
   saveProgress,
   saveSettings,
   setCourseDepthPref,
+  setStoredOwnerUid,
   touchDailyStreak,
 } from './lib/storage';
 import { OpenChessLogo } from './components/OpenChessLogo';
@@ -35,9 +40,11 @@ import { AuthModal } from './components/AuthModal';
 import { EngineDownloadModal } from './components/EngineDownloadModal';
 import { CatalogView } from './components/CatalogView';
 import {
+  deleteCloudSync,
   fetchCloudSync,
   isSupabaseConfigured,
   mergeUserProgress,
+  normalizeRemoteProgress,
   pushCloudSync,
   supabase,
   type AuthUser,
@@ -164,12 +171,16 @@ export function App() {
   const [ecoLoading, setEcoLoading] = useState(true);
   const [showGlobalSettings, setShowGlobalSettings] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
+  const [authModalMode, setAuthModalMode] = useState<'signin' | 'recovery'>('signin');
   const [showFullEngineConfirm, setShowFullEngineConfirm] = useState(false);
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
-  const [cloudSyncState, setCloudSyncState] = useState<'idle' | 'syncing' | 'synced'>('idle');
+  const [cloudSyncState, setCloudSyncState] = useState<CloudSyncState>('idle');
   const cloudHydratedRef = useRef(false);
+  const hydratedUidRef = useRef<string | null>(null);
+  const authUserRef = useRef<AuthUser | null>(null);
   const latestProgressRef = useRef(progress);
   const latestSettingsRef = useRef(settings);
+  authUserRef.current = authUser;
   latestProgressRef.current = progress;
   latestSettingsRef.current = settings;
   // Keep heavy static-browse tabs mounted once visited for instant (<1ms) menu switching
@@ -189,12 +200,17 @@ export function App() {
   const savedUsername = useMemo(() => {
     const fromProfile = progress.profile?.username?.trim();
     if (fromProfile) return fromProfile;
+    const fromAuth =
+      (authUser?.user_metadata?.full_name as string | undefined)?.trim() ||
+      (authUser?.user_metadata?.name as string | undefined)?.trim() ||
+      authUser?.email?.split('@')[0]?.trim();
+    if (fromAuth) return fromAuth;
     try {
       return getSavedChessComUser() || ((settings.language ?? 'en') === 'en' ? 'Player' : 'Pemain');
     } catch {
       return (settings.language ?? 'en') === 'en' ? 'Player' : 'Pemain';
     }
-  }, [route, progress.profile?.username]);
+  }, [route, progress.profile?.username, authUser, settings.language]);
 
   const avatarPiece = progress.profile?.avatarPiece ?? 'p';
   const avatarColor = progress.profile?.avatarColor ?? 'w';
@@ -222,37 +238,103 @@ export function App() {
     saveProgress(progress);
   }, [progress]);
 
-  // Supabase Auth session listener + non-destructive local/cloud merge on sign-in
+  // Supabase Auth session listener: single hydration (no double-fetch), strict cross-account isolation, PKCE & recovery handling
   useEffect(() => {
     if (!supabase) return;
     let active = true;
+
+    const cleanAuthCallbackParams = () => {
+      try {
+        const url = new URL(window.location.href);
+        const hadAuthParams =
+          url.searchParams.has('code') ||
+          url.searchParams.has('error') ||
+          url.searchParams.has('error_description') ||
+          url.hash.includes('access_token=');
+        if (!hadAuthParams) return;
+        url.searchParams.delete('code');
+        url.searchParams.delete('error');
+        url.searchParams.delete('error_description');
+        url.searchParams.delete('error_code');
+        const nextHash = url.hash.includes('access_token=') ? '' : url.hash;
+        window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${nextHash}`);
+      } catch {
+        // ignore URL cleanup issues
+      }
+    };
 
     const hydrateForUser = async (user: AuthUser | null) => {
       if (!active) return;
       setAuthUser(user);
       if (!user) {
+        hydratedUidRef.current = null;
         cloudHydratedRef.current = false;
         setCloudSyncState('idle');
         return;
       }
-      setCloudSyncState('syncing');
-      const remote = await fetchCloudSync(user.id);
-      if (!active) return;
-      const mergedProgress = mergeUserProgress(latestProgressRef.current, remote?.progress);
-      setProgress(mergedProgress);
-      if (remote?.settings) {
-        setSettings((prev) => ({ ...prev, ...remote.settings }));
+      // Prevent duplicate concurrent or repeated hydration for the already-hydrated user
+      if (hydratedUidRef.current === user.id && cloudHydratedRef.current) {
+        return;
       }
+      hydratedUidRef.current = user.id;
+      setCloudSyncState('syncing');
+
+      const remote = await fetchCloudSync(user.id);
+      if (!active || hydratedUidRef.current !== user.id) return;
+
+      const storedOwner = getStoredOwnerUid();
+      const canMergeGuest = storedOwner === null || storedOwner === user.id;
+      const baseProgress = canMergeGuest
+        ? mergeUserProgress(latestProgressRef.current, remote?.progress)
+        : normalizeRemoteProgress(remote?.progress);
+
+      // Auto-fill display name from OAuth/email only if user hasn't chosen one yet
+      const oauthName =
+        (user.user_metadata?.full_name as string | undefined)?.trim() ||
+        (user.user_metadata?.name as string | undefined)?.trim() ||
+        user.email?.split('@')[0]?.trim() ||
+        '';
+      const finalProgress: UserProgress =
+        !baseProgress.profile?.username?.trim() && oauthName
+          ? {
+              ...baseProgress,
+              profile: {
+                ...DEFAULT_PROGRESS.profile!,
+                ...(baseProgress.profile ?? {}),
+                username: oauthName.slice(0, 32),
+              },
+            }
+          : baseProgress;
+
+      const mergedSettings: AppSettings = remote?.settings
+        ? { ...latestSettingsRef.current, ...remote.settings }
+        : latestSettingsRef.current;
+
+      setStoredOwnerUid(user.id);
+      latestProgressRef.current = finalProgress;
+      latestSettingsRef.current = mergedSettings;
+      setProgress(finalProgress);
+      if (remote?.settings) {
+        setSettings(mergedSettings);
+      }
+
       cloudHydratedRef.current = true;
-      await pushCloudSync(user, mergedProgress, latestSettingsRef.current);
-      if (active) setCloudSyncState('synced');
+      const ok = await pushCloudSync(user, finalProgress, mergedSettings);
+      if (active) {
+        setCloudSyncState(ok ? 'synced' : 'error');
+        cleanAuthCallbackParams();
+      }
     };
 
-    supabase.auth.getSession().then(({ data }) => {
-      hydrateForUser(data.session?.user ?? null);
-    });
-
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setAuthModalMode('recovery');
+        setShowAuthModal(true);
+      }
+      if (event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') {
+        if (session?.user) setAuthUser(session.user);
+        return;
+      }
       hydrateForUser(session?.user ?? null);
     });
 
@@ -268,15 +350,68 @@ export function App() {
     setCloudSyncState('syncing');
     const timer = window.setTimeout(async () => {
       const ok = await pushCloudSync(authUser, progress, settings);
-      setCloudSyncState(ok ? 'synced' : 'idle');
+      setCloudSyncState(ok ? 'synced' : 'error');
     }, 1500);
     return () => window.clearTimeout(timer);
   }, [authUser, progress, settings]);
 
+  // Flush pending cloud sync when user switches tabs or closes window
+  useEffect(() => {
+    const flushNow = () => {
+      const u = authUserRef.current;
+      if (!u || !cloudHydratedRef.current) return;
+      void pushCloudSync(u, latestProgressRef.current, latestSettingsRef.current);
+    };
+    const onVisChange = () => {
+      if (document.visibilityState === 'hidden') flushNow();
+    };
+    window.addEventListener('visibilitychange', onVisChange);
+    window.addEventListener('pagehide', flushNow);
+    return () => {
+      window.removeEventListener('visibilitychange', onVisChange);
+      window.removeEventListener('pagehide', flushNow);
+    };
+  }, []);
+
+  const handleRetryCloudSync = async () => {
+    if (!authUser) return;
+    setCloudSyncState('syncing');
+    const ok = await pushCloudSync(authUser, latestProgressRef.current, latestSettingsRef.current);
+    setCloudSyncState(ok ? 'synced' : 'error');
+  };
+
+  const handleDeleteCloudData = async (): Promise<boolean> => {
+    if (!authUser) return false;
+    setCloudSyncState('syncing');
+    const ok = await deleteCloudSync(authUser.id);
+    if (ok) {
+      const resetProgress: UserProgress = {
+        ...DEFAULT_PROGRESS,
+        resetAt: Date.now(),
+        profile: latestProgressRef.current.profile,
+      };
+      latestProgressRef.current = resetProgress;
+      setProgress(resetProgress);
+      setCloudSyncState('synced');
+    } else {
+      setCloudSyncState('error');
+    }
+    return ok;
+  };
+
   const handleSignOut = async () => {
     if (!supabase) return;
+    // Flush latest progress before signing out, then clear local account data to prevent cross-account leaks
+    if (authUser && cloudHydratedRef.current) {
+      await pushCloudSync(authUser, latestProgressRef.current, latestSettingsRef.current);
+    }
     await supabase.auth.signOut();
+    clearLocalAccountProgress();
+    const freshGuest: UserProgress = { ...DEFAULT_PROGRESS };
+    latestProgressRef.current = freshGuest;
+    setProgress(freshGuest);
     setAuthUser(null);
+    hydratedUidRef.current = null;
     cloudHydratedRef.current = false;
     setCloudSyncState('idle');
   };
@@ -606,14 +741,28 @@ export function App() {
               <span className="flex items-center gap-1.5 truncate">
                 <Cloud
                   className={`w-3.5 h-3.5 shrink-0 ${
-                    cloudSyncState === 'syncing' ? 'text-amber-400 animate-pulse' : 'text-[#81b64c]'
+                    cloudSyncState === 'syncing'
+                      ? 'text-amber-400 animate-pulse'
+                      : cloudSyncState === 'error'
+                      ? 'text-red-400'
+                      : 'text-[#81b64c]'
                   }`}
                 />
-                <span className="truncate">
-                  {cloudSyncState === 'syncing'
-                    ? t('Menyinkronkan...', 'Syncing...')
-                    : t('Tersinkron', 'Cloud Synced')}
-                </span>
+                {cloudSyncState === 'error' ? (
+                  <button
+                    type="button"
+                    onClick={handleRetryCloudSync}
+                    className="truncate text-red-400 hover:text-red-300 underline"
+                  >
+                    {t('Gagal · Coba lagi', 'Sync failed · Retry')}
+                  </button>
+                ) : (
+                  <span className="truncate">
+                    {cloudSyncState === 'syncing'
+                      ? t('Menyinkronkan...', 'Syncing...')
+                      : t('Tersinkron', 'Cloud Synced')}
+                  </span>
+                )}
               </span>
               <button
                 type="button"
@@ -699,14 +848,26 @@ export function App() {
             ) : (
               <button
                 type="button"
-                onClick={handleSignOut}
+                onClick={cloudSyncState === 'error' ? handleRetryCloudSync : handleSignOut}
                 className="h-10 px-2.5 rounded-lg bg-[#18181c] border border-zinc-800 flex items-center gap-1.5 text-[11px] font-bold text-zinc-300"
-                title={t('Keluar', 'Sign Out')}
-                aria-label={t('Keluar', 'Sign Out')}
+                title={
+                  cloudSyncState === 'error'
+                    ? t('Gagal sinkron · Coba lagi', 'Sync failed · Retry')
+                    : t('Keluar', 'Sign Out')
+                }
+                aria-label={
+                  cloudSyncState === 'error'
+                    ? t('Coba sinkronisasi lagi', 'Retry sync')
+                    : t('Keluar', 'Sign Out')
+                }
               >
                 <Cloud
                   className={`w-3.5 h-3.5 shrink-0 ${
-                    cloudSyncState === 'syncing' ? 'text-amber-400 animate-pulse' : 'text-[#81b64c]'
+                    cloudSyncState === 'syncing'
+                      ? 'text-amber-400 animate-pulse'
+                      : cloudSyncState === 'error'
+                      ? 'text-red-400'
+                      : 'text-[#81b64c]'
                   }`}
                 />
                 <LogOut className="w-3.5 h-3.5 text-zinc-400" />
@@ -986,8 +1147,25 @@ export function App() {
             courses={[...allCourses, ...expandedCommunityCourses]}
             authEmail={authUser?.email ?? null}
             cloudSyncState={cloudSyncState}
-            onOpenAuth={isSupabaseConfigured ? () => setShowAuthModal(true) : undefined}
+            onOpenAuth={
+              isSupabaseConfigured
+                ? () => {
+                    setAuthModalMode('signin');
+                    setShowAuthModal(true);
+                  }
+                : undefined
+            }
             onSignOut={handleSignOut}
+            onRetrySync={handleRetryCloudSync}
+            onDeleteCloudData={handleDeleteCloudData}
+            onOpenPasswordChange={
+              authUser
+                ? () => {
+                    setAuthModalMode('recovery');
+                    setShowAuthModal(true);
+                  }
+                : undefined
+            }
             onUpdateProgress={(updater) => setProgress((prev) => updater(prev))}
             onUpdateSettings={handleUpdateSettings}
             onOpenAdvancedSettings={() => setShowGlobalSettings(true)}
@@ -1193,7 +1371,11 @@ export function App() {
 
       <AuthModal
         open={showAuthModal}
-        onClose={() => setShowAuthModal(false)}
+        initialMode={authModalMode}
+        onClose={() => {
+          setShowAuthModal(false);
+          setAuthModalMode('signin');
+        }}
         language={settings.language}
       />
 

@@ -4,6 +4,38 @@ import { createFsrsCard, reviewFsrsCard } from './fsrs';
 const PROGRESS_KEY = 'openchess_progress_v1';
 const SETTINGS_KEY = 'openchess_settings_v1';
 export const CHESSCOM_USER_KEY = 'openchess_chesscom_user';
+const OWNER_UID_KEY = 'openchess_owner_uid';
+
+export function getStoredOwnerUid(): string | null {
+  try {
+    const val = localStorage.getItem(OWNER_UID_KEY)?.trim();
+    return val || null;
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredOwnerUid(uid: string | null): void {
+  try {
+    if (uid) {
+      localStorage.setItem(OWNER_UID_KEY, uid);
+    } else {
+      localStorage.removeItem(OWNER_UID_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function clearLocalAccountProgress(): void {
+  try {
+    localStorage.removeItem(PROGRESS_KEY);
+    localStorage.removeItem(CHESSCOM_USER_KEY);
+    localStorage.removeItem(OWNER_UID_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
 
 const LEGACY_PROGRESS_KEY = 'catur' + 'reps_progress_v1';
 const LEGACY_SETTINGS_KEY = 'catur' + 'reps_settings_v1';

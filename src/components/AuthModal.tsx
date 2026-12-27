@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Cloud, LogIn, Mail, X } from 'lucide-react';
+import { Check, Cloud, KeyRound, LogIn, Mail, X } from 'lucide-react';
 import type { AppLanguage } from '../types/chess';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { logger } from '../lib/logger';
@@ -7,11 +7,12 @@ import { OpenChessLogo } from './OpenChessLogo';
 
 interface AuthModalProps {
   open: boolean;
+  initialMode?: 'signin' | 'recovery';
   onClose: () => void;
   language?: AppLanguage;
 }
 
-type AuthTab = 'signin' | 'signup';
+type AuthTab = 'signin' | 'signup' | 'forgot' | 'recovery';
 
 function sanitizeAuthError(rawMessage: string | undefined, isEn: boolean): string {
   const msg = (rawMessage || '').toLowerCase();
@@ -33,6 +34,11 @@ function sanitizeAuthError(rawMessage: string | undefined, isEn: boolean): strin
       ? 'Too many attempts. Please wait a moment and try again.'
       : 'Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi.';
   }
+  if (msg.includes('same password') || msg.includes('different from the old')) {
+    return isEn
+      ? 'New password must be different from your current password.'
+      : 'Password baru harus berbeda dari password sebelumnya.';
+  }
   if (msg.includes('password')) {
     return isEn
       ? 'Password must be at least 6 characters long.'
@@ -43,19 +49,30 @@ function sanitizeAuthError(rawMessage: string | undefined, isEn: boolean): strin
     : 'Tidak dapat memproses autentikasi saat ini. Silakan coba lagi.';
 }
 
-export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, language = 'en' }) => {
+export const AuthModal: React.FC<AuthModalProps> = ({
+  open,
+  initialMode = 'signin',
+  onClose,
+  language = 'en',
+}) => {
   const isEn = language === 'en';
   const t = (id: string, en: string) => (isEn ? en : id);
 
-  const [tab, setTab] = useState<AuthTab>('signin');
+  const [tab, setTab] = useState<AuthTab>(initialMode);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
+    setTab(initialMode);
+    setErrorMsg(null);
+    setInfoMsg(null);
+    setPassword('');
+    setConfirmPassword('');
     if (!isSupabaseConfigured) {
       logger.debug('Auth', 'Cloud auth is disabled because environment variables are not set.');
     }
@@ -64,13 +81,83 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, language = 
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  }, [open, initialMode, onClose]);
 
   if (!open) return null;
+
+  const getCleanRedirectUrl = () => {
+    try {
+      return `${window.location.origin}${window.location.pathname}`;
+    } catch {
+      return window.location.origin;
+    }
+  };
 
   const handleEmailAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!supabase) return;
+    setErrorMsg(null);
+    setInfoMsg(null);
+
+    if (tab === 'forgot') {
+      const cleanEmail = email.trim();
+      if (!cleanEmail) {
+        setErrorMsg(t('Masukkan alamat email kamu.', 'Enter your email address.'));
+        return;
+      }
+      setLoading(true);
+      try {
+        const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
+          redirectTo: getCleanRedirectUrl(),
+        });
+        if (error) {
+          logger.warn('Auth', 'Password reset request failed', { code: error.code });
+          setErrorMsg(sanitizeAuthError(error.message, isEn));
+        } else {
+          setInfoMsg(
+            t(
+              'Link reset password sudah dikirim ke email kamu.',
+              'A password reset link has been sent to your email.'
+            )
+          );
+        }
+      } catch (err) {
+        logger.error('Auth', 'Unexpected password reset error', err);
+        setErrorMsg(sanitizeAuthError(undefined, isEn));
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+
+    if (tab === 'recovery') {
+      if (password.length < 6) {
+        setErrorMsg(t('Password minimal 6 karakter.', 'Password must be at least 6 characters.'));
+        return;
+      }
+      if (password !== confirmPassword) {
+        setErrorMsg(t('Konfirmasi password tidak cocok.', 'Passwords do not match.'));
+        return;
+      }
+      setLoading(true);
+      try {
+        const { error } = await supabase.auth.updateUser({ password });
+        if (error) {
+          logger.warn('Auth', 'Password update failed', { code: error.code });
+          setErrorMsg(sanitizeAuthError(error.message, isEn));
+        } else {
+          setInfoMsg(t('Password berhasil diperbarui!', 'Password updated successfully!'));
+          window.setTimeout(() => onClose(), 1100);
+        }
+      } catch (err) {
+        logger.error('Auth', 'Unexpected password update error', err);
+        setErrorMsg(sanitizeAuthError(undefined, isEn));
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+
     const cleanEmail = email.trim();
     if (!cleanEmail || password.length < 6) {
       setErrorMsg(
@@ -83,9 +170,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, language = 
     }
 
     setLoading(true);
-    setErrorMsg(null);
-    setInfoMsg(null);
-
     try {
       if (tab === 'signin') {
         const { error } = await supabase.auth.signInWithPassword({
@@ -103,7 +187,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, language = 
           email: cleanEmail,
           password,
           options: {
-            emailRedirectTo: window.location.origin,
+            emailRedirectTo: getCleanRedirectUrl(),
           },
         });
         if (error) {
@@ -135,7 +219,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, language = 
     try {
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
-        options: { redirectTo: window.location.origin },
+        options: { redirectTo: getCleanRedirectUrl() },
       });
       if (error) {
         logger.warn('Auth', 'OAuth redirect failed', { code: error.code });
@@ -149,12 +233,21 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, language = 
     }
   };
 
+  const modalTitle =
+    tab === 'recovery'
+      ? t('Atur Password Baru', 'Set New Password')
+      : tab === 'forgot'
+      ? t('Reset Password', 'Reset Password')
+      : tab === 'signup'
+      ? t('Buat Akun OpenChess', 'Create OpenChess Account')
+      : t('Masuk ke OpenChess', 'Sign in to OpenChess');
+
   return (
     <div
       className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-3 sm:p-4"
       role="dialog"
       aria-modal="true"
-      aria-label={t('Masuk ke OpenChess', 'Sign in to OpenChess')}
+      aria-label={modalTitle}
       onClick={onClose}
     >
       <div
@@ -165,11 +258,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, language = 
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <OpenChessLogo className="w-6 h-6 shrink-0" />
-            <h2 className="font-nunito text-lg font-extrabold text-white">
-              {tab === 'signin'
-                ? t('Masuk ke OpenChess', 'Sign in to OpenChess')
-                : t('Buat Akun OpenChess', 'Create OpenChess Account')}
-            </h2>
+            <h2 className="font-nunito text-lg font-extrabold text-white">{modalTitle}</h2>
           </div>
           <button
             type="button"
@@ -181,16 +270,17 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, language = 
           </button>
         </div>
 
-        {/* Cloud sync benefit banner */}
-        <div className="flex items-start gap-2.5 p-3 rounded-xl bg-[#101013] border border-zinc-800/80 text-xs text-zinc-400 leading-relaxed">
-          <Cloud className="w-4 h-4 text-[#81b64c] shrink-0 mt-0.5" />
-          <span>
-            {t(
-              'Progres latihan, streak, bab buku, dan course kustom lokalmu akan otomatis digabungkan dan sinkron di semua perangkat.',
-              'Your local training progress, streak, book chapters, and custom courses will automatically merge and sync across devices.'
-            )}
-          </span>
-        </div>
+        {(tab === 'signin' || tab === 'signup') && (
+          <div className="flex items-start gap-2.5 p-3 rounded-xl bg-[#101013] border border-zinc-800/80 text-xs text-zinc-400 leading-relaxed">
+            <Cloud className="w-4 h-4 text-[#81b64c] shrink-0 mt-0.5" />
+            <span>
+              {t(
+                'Progres latihan, streak, bab buku, dan course kustom lokalmu akan otomatis digabungkan dan sinkron di semua perangkat.',
+                'Your local training progress, streak, book chapters, and custom courses will automatically merge and sync across devices.'
+              )}
+            </span>
+          </div>
+        )}
 
         {!isSupabaseConfigured ? (
           <div className="rounded-xl bg-[#101013] border border-zinc-800 p-4 space-y-3 text-xs text-zinc-300">
@@ -211,6 +301,109 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, language = 
               {t('Lanjut sebagai Tamu', 'Continue as Guest')}
             </button>
           </div>
+        ) : tab === 'recovery' ? (
+          <form onSubmit={handleEmailAuth} className="space-y-3">
+            <div>
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-1">
+                {t('Password Baru', 'New Password')}
+              </label>
+              <div className="relative">
+                <KeyRound className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  autoComplete="new-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full h-10 pl-9 pr-3 rounded-xl bg-[#0e0e11] border border-zinc-800 text-sm text-white placeholder:text-zinc-500 focus:border-zinc-600 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-1">
+                {t('Konfirmasi Password', 'Confirm Password')}
+              </label>
+              <input
+                type="password"
+                required
+                minLength={6}
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="••••••••"
+                className="w-full h-10 px-3 rounded-xl bg-[#0e0e11] border border-zinc-800 text-sm text-white placeholder:text-zinc-500 focus:border-zinc-600 focus:outline-none"
+              />
+            </div>
+
+            {errorMsg && <p className="text-xs text-red-400 font-medium">{errorMsg}</p>}
+            {infoMsg && (
+              <p className="text-xs text-emerald-400 font-medium flex items-start gap-1.5">
+                <Check className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                <span>{infoMsg}</span>
+              </p>
+            )}
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full h-10 rounded-xl bg-[#81b64c] hover:bg-[#73a443] text-zinc-950 font-nunito font-black text-sm transition disabled:opacity-50"
+            >
+              {loading ? t('Menyimpan...', 'Saving...') : t('Simpan Password', 'Save Password')}
+            </button>
+          </form>
+        ) : tab === 'forgot' ? (
+          <form onSubmit={handleEmailAuth} className="space-y-3">
+            <div>
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-1">
+                Email
+              </label>
+              <div className="relative">
+                <Mail className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@example.com"
+                  className="w-full h-10 pl-9 pr-3 rounded-xl bg-[#0e0e11] border border-zinc-800 text-sm text-white placeholder:text-zinc-500 focus:border-zinc-600 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            {errorMsg && <p className="text-xs text-red-400 font-medium">{errorMsg}</p>}
+            {infoMsg && (
+              <p className="text-xs text-emerald-400 font-medium flex items-start gap-1.5">
+                <Check className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                <span>{infoMsg}</span>
+              </p>
+            )}
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full h-10 rounded-xl bg-[#81b64c] hover:bg-[#73a443] text-zinc-950 font-nunito font-black text-sm transition disabled:opacity-50"
+            >
+              {loading
+                ? t('Mengirim...', 'Sending...')
+                : t('Kirim Link Reset', 'Send Reset Link')}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setTab('signin');
+                setErrorMsg(null);
+                setInfoMsg(null);
+              }}
+              className="w-full text-xs text-zinc-400 hover:text-white transition py-1"
+            >
+              {t('← Kembali ke Masuk', '← Back to Sign In')}
+            </button>
+          </form>
         ) : (
           <>
             {/* Sign In / Sign Up Switch */}
@@ -280,9 +473,24 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, language = 
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-1">
-                  Password
-                </label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+                    Password
+                  </label>
+                  {tab === 'signin' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTab('forgot');
+                        setErrorMsg(null);
+                        setInfoMsg(null);
+                      }}
+                      className="text-[11px] text-zinc-400 hover:text-white transition"
+                    >
+                      {t('Lupa password?', 'Forgot password?')}
+                    </button>
+                  )}
+                </div>
                 <input
                   type="password"
                   required

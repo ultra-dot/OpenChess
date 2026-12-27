@@ -5,7 +5,7 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
-      "source": "/((?!assets/|data/|stockfish/|favicon\\.svg).*)",
+      "source": "/((?!assets/|data/|stockfish/|favicon\\.svg|og-image\\.png|robots\\.txt|sitemap\\.xml).*)",
       "destination": "/index.html"
     }
   ],

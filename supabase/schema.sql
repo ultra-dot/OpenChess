@@ -25,11 +25,18 @@ create policy "Users can insert their own OpenChess sync data"
   for insert
   with check (auth.uid() = user_id);
 
+drop policy if exists "Users can update their own OpenChess sync data" on public.user_sync;
 create policy "Users can update their own OpenChess sync data"
   on public.user_sync
   for update
   using (auth.uid() = user_id)
   with check (auth.uid() = user_id);
+
+drop policy if exists "Users can delete their own OpenChess sync data" on public.user_sync;
+create policy "Users can delete their own OpenChess sync data"
+  on public.user_sync
+  for delete
+  using (auth.uid() = user_id);
 
 -- Auto-update updated_at timestamp
 create or replace function public.touch_user_sync_updated_at()
