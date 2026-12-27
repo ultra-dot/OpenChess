@@ -201,7 +201,7 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
   // Seamless Middlegame Playout from the exact end position of a completed opening line
   const [playoutActive, setPlayoutActive] = useState(false);
   const [playoutThinking, setPlayoutThinking] = useState(false);
-  const [playoutElo, setPlayoutElo] = useState<number>(1200);
+  const [playoutElo, setPlayoutElo] = useState<number>(900);
   const [playoutGameOver, setPlayoutGameOver] = useState<string | null>(null);
   const hasConnectedTrack = useMemo(() => Boolean(getTrackByCourseId(course.id)), [course.id]);
 
@@ -815,6 +815,7 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
         ),
       });
 
+      const arenaReplyStart = performance.now();
       pickHumanArenaMove(ch.fen(), arenaElo).then(async (picked) => {
         if (arenaSessionRef.current !== mySession) return;
         let replyMove = null;
@@ -826,7 +827,7 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
           }
         }
         if (!replyMove) {
-          const engLines = await evaluateFenAsync(ch.fen(), { depth: 10, multiPv: 1, timeMs: 380 });
+          const engLines = await evaluateEndgameMoveAtElo(ch.fen(), arenaElo);
           if (arenaSessionRef.current !== mySession) return;
           const uci = engLines[0]?.pv[0];
           if (uci && uci.length >= 4) {
@@ -841,6 +842,11 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
             }
           }
         }
+        const waitMs = Math.round(450 + Math.random() * 320 - (performance.now() - arenaReplyStart));
+        if (waitMs > 20) {
+          await new Promise<void>((resolve) => window.setTimeout(resolve, waitMs));
+        }
+        if (arenaSessionRef.current !== mySession) return;
         setArenaThinking(false);
         if (replyMove) {
           playChessSound(
@@ -1583,7 +1589,7 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
                         {t('Level Lawan', 'Opponent Elo')}
                       </span>
                       <div className="flex items-center gap-1">
-                        {[800, 1100, 1400, 1800, 2200].map((elo) => (
+                        {[600, 900, 1200, 1600, 2000].map((elo) => (
                           <button
                             key={elo}
                             type="button"

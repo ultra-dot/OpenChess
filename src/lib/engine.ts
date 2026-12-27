@@ -509,19 +509,138 @@ export async function evaluateFensBatchParallel(
 }
 
 /**
- * Calibrated Stockfish 19 opponent move scaled via UCI Skill Level for Endgame Arena.
+ * Human-calibrated Stockfish 19 opponent move for Middlegame Playout, Middlegame Arena, & Endgame Arena.
+ *
+ * Why MultiPV softmax instead of raw Skill Level?
+ * Stockfish 19 even at Skill Level 0 / depth 8 plays ~1700+ Elo, which crushes beginners/club players.
+ * Sampling across MultiPV candidates with Elo-scaled temperature & error caps produces genuinely
+ * human-like 600–2000 Elo play, paired with a natural randomized thinking delay (450–850ms).
  */
-export function evaluateEndgameMoveAtElo(fen: string, targetElo: number): Promise<EngineLine[]> {
-  const skillLevel = Math.max(0, Math.min(20, Math.round((targetElo - 550) / 85)));
-  const depth = targetElo < 900 ? 4 : targetElo < 1300 ? 8 : 14;
+export async function evaluateEndgameMoveAtElo(
+  fen: string,
+  targetElo: number
+): Promise<EngineLine[]> {
+  const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const clampedElo = Math.max(400, Math.min(2600, targetElo));
+
+  let legalCount = 20;
+  try {
+    legalCount = new Chess(fen).moves().length;
+  } catch {
+    legalCount = 20;
+  }
+
+  // Determine search depth, MultiPV breadth, and Stockfish skill level per Elo band
+  let depth: number;
+  let multiPv: number;
+  let skillLevel: number;
+  let timeMs: number;
+
+  if (clampedElo <= 700) {
+    depth = 3;
+    multiPv = 6;
+    skillLevel = 0;
+    timeMs = 200;
+  } else if (clampedElo <= 950) {
+    depth = 4;
+    multiPv = 5;
+    skillLevel = 0;
+    timeMs = 220;
+  } else if (clampedElo <= 1250) {
+    depth = 5;
+    multiPv = 4;
+    skillLevel = 1;
+    timeMs = 260;
+  } else if (clampedElo <= 1550) {
+    depth = 7;
+    multiPv = 3;
+    skillLevel = 4;
+    timeMs = 320;
+  } else if (clampedElo <= 1850) {
+    depth = 9;
+    multiPv = 2;
+    skillLevel = 9;
+    timeMs = 420;
+  } else {
+    depth = 13;
+    multiPv = 1;
+    skillLevel = Math.max(12, Math.min(20, Math.round((clampedElo - 1100) / 65)));
+    timeMs = 520;
+  }
+
+  const effectiveMultiPv = Math.max(1, Math.min(multiPv, legalCount));
   const { promise } = stockfish.startSearch(fen, {
     depth,
-    multiPv: 1,
-    timeMs: targetElo < 900 ? 220 : 500,
+    multiPv: effectiveMultiPv,
+    timeMs,
     skillLevel,
     flavor: activeEngineFlavor,
   });
-  return promise;
+
+  const rawLines = await promise;
+  const lines = rawLines.filter((l) => l.pv.length > 0);
+
+  let ordered: EngineLine[] = lines;
+  if (lines.length > 1 && clampedElo <= 1850) {
+    const turnSign = fen.split(' ')[1] === 'b' ? -1 : 1;
+    const scoreOf = (l: EngineLine) => {
+      if (l.mate !== undefined) {
+        const moverMate = l.mate * turnSign;
+        return moverMate > 0 ? 10000 - Math.abs(l.mate) * 10 : -10000 + Math.abs(l.mate) * 10;
+      }
+      return l.scoreCp * turnSign;
+    };
+
+    const scored = lines
+      .map((line) => ({ line, score: scoreOf(line) }))
+      .sort((a, b) => b.score - a.score);
+    const bestScore = scored[0].score;
+
+    // Elo-calibrated temperature & max allowed drop from the best move
+    const [tempCp, maxDropCp] =
+      clampedElo <= 700
+        ? [280, 420]
+        : clampedElo <= 950
+        ? [170, 260]
+        : clampedElo <= 1250
+        ? [100, 165]
+        : clampedElo <= 1550
+        ? [52, 95]
+        : [26, 45];
+
+    const pool = scored.filter((s, idx) => idx === 0 || bestScore - s.score <= maxDropCp);
+    const weights = pool.map((s) => Math.exp(-Math.max(0, bestScore - s.score) / tempCp));
+    const totalW = weights.reduce((acc, w) => acc + w, 0);
+
+    let r = Math.random() * totalW;
+    let chosenIdx = 0;
+    for (let i = 0; i < pool.length; i++) {
+      r -= weights[i];
+      if (r <= 0) {
+        chosenIdx = i;
+        break;
+      }
+    }
+
+    const picked = pool[chosenIdx].line;
+    ordered = [picked, ...lines.filter((l) => l !== picked)];
+  }
+
+  // Natural human-like thinking delay (forced move: 280–420ms, normal move: 450–850ms)
+  if (typeof window !== 'undefined') {
+    const targetDelayMs =
+      legalCount <= 1
+        ? 280 + Math.random() * 140
+        : 450 + Math.random() * 400;
+    const elapsed =
+      (typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt;
+    const remaining = Math.round(targetDelayMs - elapsed);
+    if (remaining > 20) {
+      await new Promise<void>((resolve) => window.setTimeout(resolve, remaining));
+    }
+  }
+
+  return ordered;
 }
 
 /**
