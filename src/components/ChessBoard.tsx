@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Chess, type Square } from 'chess.js';
 import type {
   AppLanguage,
@@ -817,22 +818,25 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
             );
           })()}
 
-        {/* Smooth 60fps Floating Dragged Piece */}
-        {drag?.moved && (
-          <div
-            className="fixed top-0 left-0 pointer-events-none z-50 will-change-transform"
-            style={{
-              width: `${squarePx * 1.05}px`,
-              height: `${squarePx * 1.05}px`,
-              transform: `translate(${drag.curX - (squarePx * 1.05) / 2}px, ${
-                drag.curY - (squarePx * 1.05) / 2
-              }px)`,
-              filter: 'drop-shadow(0 8px 14px rgba(0,0,0,0.45))',
-            }}
-          >
-            <ChessPieceSvg type={drag.type} color={drag.color} styleVariant={pieceStyle} />
-          </div>
-        )}
+        {/* Smooth 60fps Floating Dragged Piece (portaled to body so CSS containment/transforms never offset cursor) */}
+        {drag?.moved &&
+          typeof document !== 'undefined' &&
+          createPortal(
+            <div
+              className="fixed top-0 left-0 pointer-events-none z-[9999] will-change-transform"
+              style={{
+                width: `${squarePx * 1.05}px`,
+                height: `${squarePx * 1.05}px`,
+                transform: `translate(${drag.curX - (squarePx * 1.05) / 2}px, ${
+                  drag.curY - (squarePx * 1.05) / 2
+                }px)`,
+                filter: 'drop-shadow(0 8px 14px rgba(0,0,0,0.45))',
+              }}
+            >
+              <ChessPieceSvg type={drag.type} color={drag.color} styleVariant={pieceStyle} />
+            </div>,
+            document.body
+          )}
 
         {/* Promotion modal */}
         {pendingPromotion && (

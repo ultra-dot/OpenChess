@@ -956,6 +956,7 @@ export function App() {
           <div className={route === 'catalog' ? '' : 'hidden'}>
             <CatalogView
               courses={allCourses}
+              communityCourses={expandedCommunityCourses}
               ecoOpenings={ecoOpenings}
               ecoLoading={ecoLoading}
               progress={progress}

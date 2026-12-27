@@ -30,6 +30,7 @@ import { translateColor, translateCourseCategory, translateDifficulty } from '..
 
 interface CatalogViewProps {
   courses: Course[];
+  communityCourses?: Course[];
   ecoOpenings: EcoOpening[];
   ecoLoading: boolean;
   progress: UserProgress;
@@ -41,8 +42,26 @@ interface CatalogViewProps {
   onDeleteCustomCourse: (courseId: string) => void;
 }
 
+function pgnToPreviewFen(pgn: string): string {
+  const ch = new Chess();
+  const sans = pgn
+    .replace(/\d+\.(\.\.)?/g, '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  for (const san of sans) {
+    try {
+      ch.move(san);
+    } catch {
+      break;
+    }
+  }
+  return ch.fen();
+}
+
 export const CatalogView: React.FC<CatalogViewProps> = ({
   courses,
+  communityCourses = [],
   ecoOpenings,
   progress,
   settings,
@@ -113,7 +132,8 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
   }, [searchMoves]);
 
   const ecoNormalized = useMemo(() => {
-    if (!showPositionSearch && searchMoves.length === 0) return [];
+    const qLen = searchQuery.trim().length;
+    if (!showPositionSearch && searchMoves.length === 0 && qLen < 2) return [];
     return ecoOpenings.map((o) => {
       const sans = o.pgn
         .replace(/\d+\.(\.\.)?/g, '')
@@ -122,7 +142,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
         .filter(Boolean);
       return { ...o, sans };
     });
-  }, [ecoOpenings, showPositionSearch, searchMoves.length]);
+  }, [ecoOpenings, showPositionSearch, searchMoves.length, searchQuery]);
 
   const { matchingEco, candidateNextMoves } = useMemo(() => {
     if (!showPositionSearch && searchMoves.length === 0) {
@@ -152,33 +172,67 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
     return { matchingEco: matches, candidateNextMoves: candidates };
   }, [ecoNormalized, searchMoves, showPositionSearch]);
 
+  const matchesCourseFilters = (c: Course, q: string) => {
+    if (colorFilter !== 'all' && c.color !== colorFilter) return false;
+    if (categoryFilter !== 'all' && c.category !== categoryFilter) return false;
+
+    if (searchMoves.length > 0) {
+      const hasLineMatching = c.lines.some((l) => {
+        if (l.moves.length < searchMoves.length) return false;
+        for (let i = 0; i < searchMoves.length; i++) {
+          if (l.moves[i].san !== searchMoves[i]) return false;
+        }
+        return true;
+      });
+      if (!hasLineMatching) return false;
+    }
+
+    if (!q) return true;
+    return (
+      c.title.toLowerCase().includes(q) ||
+      c.subtitle.toLowerCase().includes(q) ||
+      c.eco.toLowerCase().includes(q) ||
+      c.description.toLowerCase().includes(q) ||
+      c.lines.some((l) => l.name.toLowerCase().includes(q))
+    );
+  };
+
   const filteredCourses = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return courses.filter((c) => {
-      if (colorFilter !== 'all' && c.color !== colorFilter) return false;
-      if (categoryFilter !== 'all' && c.category !== categoryFilter) return false;
-
-      if (searchMoves.length > 0) {
-        const hasLineMatching = c.lines.some((l) => {
-          if (l.moves.length < searchMoves.length) return false;
-          for (let i = 0; i < searchMoves.length; i++) {
-            if (l.moves[i].san !== searchMoves[i]) return false;
-          }
-          return true;
-        });
-        if (!hasLineMatching) return false;
-      }
-
-      if (!q) return true;
-      return (
-        c.title.toLowerCase().includes(q) ||
-        c.subtitle.toLowerCase().includes(q) ||
-        c.eco.toLowerCase().includes(q) ||
-        c.description.toLowerCase().includes(q) ||
-        c.lines.some((l) => l.name.toLowerCase().includes(q))
-      );
-    });
+    return courses.filter((c) => matchesCourseFilters(c, q));
   }, [courses, colorFilter, categoryFilter, searchQuery, searchMoves]);
+
+  const hasActiveSearch = searchQuery.trim().length > 0 || searchMoves.length > 0;
+
+  const filteredCommunityCourses = useMemo(() => {
+    if (!hasActiveSearch) return [];
+    const q = searchQuery.trim().toLowerCase();
+    return communityCourses.filter((c) => matchesCourseFilters(c, q));
+  }, [communityCourses, hasActiveSearch, colorFilter, categoryFilter, searchQuery, searchMoves]);
+
+  const filteredEcoResults = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (searchMoves.length === 0 && q.length < 2) return [];
+    const pool = searchMoves.length > 0 ? matchingEco : ecoNormalized;
+    const filtered = !q
+      ? pool
+      : pool.filter(
+          (o) =>
+            o.name.toLowerCase().includes(q) ||
+            o.eco.toLowerCase().includes(q) ||
+            o.pgn.toLowerCase().includes(q)
+        );
+    return filtered;
+  }, [matchingEco, ecoNormalized, searchMoves.length, searchQuery]);
+
+  const visibleEcoCards = useMemo(
+    () =>
+      filteredEcoResults.slice(0, 12).map((eco) => ({
+        eco,
+        fen: pgnToPreviewFen(eco.pgn),
+      })),
+    [filteredEcoResults]
+  );
 
   const handleTrainEcoOpening = (eco: EcoOpening, playAs: PieceColor) => {
     const parsedLines = parsePgnToLines(eco.pgn, eco.name, lang);
@@ -529,11 +583,24 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
       <div className="space-y-5">
         <div className="flex items-center justify-between gap-2">
           <h1 className="font-nunito text-xl sm:text-2xl font-extrabold tracking-tight text-white">
-            {t('Kursus Pembukaan', 'Opening Courses')} (
-            {filteredCourses.length === courses.length
-              ? courses.length
-              : `${filteredCourses.length}/${courses.length}`}
-            )
+            {filteredCourses.length === 0 &&
+            (filteredCommunityCourses.length > 0 || filteredEcoResults.length > 0) ? (
+              <>
+                {t('Hasil Pencarian', 'Search Results')} (
+                {(filteredCommunityCourses.length + filteredEcoResults.length).toLocaleString(
+                  isEn ? 'en-US' : 'id-ID'
+                )}
+                )
+              </>
+            ) : (
+              <>
+                {t('Kursus Pembukaan', 'Opening Courses')} (
+                {filteredCourses.length === courses.length
+                  ? courses.length
+                  : `${filteredCourses.length}/${courses.length}`}
+                )
+              </>
+            )}
           </h1>
           <button
             type="button"
@@ -738,7 +805,12 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                 <Compass className="w-4 h-4 text-violet-400" />
                 {t('Cari dari Posisi', 'Search by Position')} (
                 {matchingEco.length.toLocaleString(isEn ? 'en-US' : 'id-ID')}{' '}
-                {t('pembukaan ECO cocok', 'matching ECO openings')})
+                {isEn
+                  ? matchingEco.length === 1
+                    ? 'matching ECO opening'
+                    : 'matching ECO openings'
+                  : 'pembukaan ECO cocok'}
+                )
               </h2>
               <button
                 type="button"
@@ -812,8 +884,10 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
         </div>
       )}
 
-      {/* 2-Column Horizontal Course Grid */}
-      {filteredCourses.length === 0 ? (
+      {/* 2-Column Horizontal Course Grid + Unified Community & ECO Search Results */}
+      {filteredCourses.length === 0 &&
+      filteredCommunityCourses.length === 0 &&
+      filteredEcoResults.length === 0 ? (
         <div className="cr-card rounded-xl p-10 text-center space-y-3">
           <p className="font-nunito text-lg font-bold text-white">
             {t(
@@ -850,113 +924,271 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 lg:gap-8">
-          {filteredCourses.map((course) => {
-            const learnedCount = course.lines.filter(
-              (l) => progress.learnedLines[lineKey(course.id, l.id)]
-            ).length;
-            const totalCount = course.lines.length;
-            const pct = totalCount > 0 ? learnedCount / totalCount : 0;
+        <div className="space-y-8">
+          {filteredCourses.length > 0 && (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 lg:gap-8">
+              {filteredCourses.map((course) => {
+                const learnedCount = course.lines.filter(
+                  (l) => progress.learnedLines[lineKey(course.id, l.id)]
+                ).length;
+                const totalCount = course.lines.length;
+                const pct = totalCount > 0 ? learnedCount / totalCount : 0;
 
-            return (
-              <div
-                key={course.id}
-                role="button"
-                tabIndex={0}
-                onClick={() => onSelectCourse(course)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    onSelectCourse(course);
-                  }
-                }}
-                className="cr-card group rounded-xl p-2 md:p-2.5 flex gap-3 md:gap-4 text-left cursor-pointer"
-              >
-                {/* Left Square Chessboard Preview (112px phone, 144px sm, 176px md+) */}
-                <div className="size-28 sm:size-36 md:size-44 shrink-0">
-                  <MiniBoard
-                    fen={course.previewFen}
-                    orientation={course.color}
-                    theme={settings.boardTheme}
-                    pieceStyle={settings.pieceStyle}
-                  />
-                </div>
+                return (
+                  <div
+                    key={course.id}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => onSelectCourse(course)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onSelectCourse(course);
+                      }
+                    }}
+                    className="cr-card group rounded-xl p-2 md:p-2.5 flex gap-3 md:gap-4 text-left cursor-pointer"
+                  >
+                    {/* Left Square Chessboard Preview (112px phone, 144px sm, 176px md+) */}
+                    <div className="size-28 sm:size-36 md:size-44 shrink-0">
+                      <MiniBoard
+                        fen={course.previewFen}
+                        orientation={course.color}
+                        theme={settings.boardTheme}
+                        pieceStyle={settings.pieceStyle}
+                      />
+                    </div>
 
-                {/* Right Info Column */}
-                <div className="flex-1 min-w-0 flex flex-col justify-between min-h-28 sm:min-h-36 md:h-44 py-0.5 pr-0.5 sm:pr-1">
-                  <div>
-                    <div className="flex items-start justify-between gap-2">
-                      <h2 className="font-nunito text-[15px] sm:text-[17px] md:text-xl font-extrabold leading-tight tracking-tight text-zinc-50 group-hover:text-fuchsia-300 transition-colors truncate">
-                        {course.title}
-                      </h2>
-                      {course.isCustom && (
+                    {/* Right Info Column */}
+                    <div className="flex-1 min-w-0 flex flex-col justify-between min-h-28 sm:min-h-36 md:h-44 py-0.5 pr-0.5 sm:pr-1">
+                      <div>
+                        <div className="flex items-start justify-between gap-2">
+                          <h2 className="font-nunito text-[15px] sm:text-[17px] md:text-xl font-extrabold leading-tight tracking-tight text-zinc-50 group-hover:text-fuchsia-300 transition-colors truncate">
+                            {course.title}
+                          </h2>
+                          {course.isCustom && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onDeleteCustomCourse(course.id);
+                              }}
+                              className="p-1 text-zinc-500 hover:text-red-400 transition shrink-0"
+                              title={t('Hapus course kustom', 'Delete custom course')}
+                              aria-label={isEn ? `Delete ${course.title}` : `Hapus ${course.title}`}
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+
+                        {/* Crimson ECO badge + Side/Level byline (exact GM byline visual rhythm) */}
+                        <div className="flex items-center gap-2 mt-1">
+                          <span className="cr-badge-crimson h-4 px-1.5 rounded text-[9px] font-black uppercase inline-flex items-center tracking-wide">
+                            {course.eco}
+                          </span>
+                          <span className="font-nunito text-[13px] font-bold text-zinc-100 group-hover:text-amber-200 transition-colors">
+                            {translateColor(course.color, lang)} · {translateDifficulty(course.difficulty, lang)}
+                          </span>
+                        </div>
+
+                        <p className="mt-1.5 text-xs md:text-sm font-medium text-zinc-400 line-clamp-2 md:line-clamp-3 leading-snug">
+                          {course.description}
+                        </p>
+                      </div>
+
+                      {/* Bottom Meta + 3-Segment Progress Bar + "Mulai belajar ->" */}
+                      <div className="space-y-2 mt-2">
+                        <div className="flex items-center gap-1.5 text-xs font-bold text-zinc-400 tabular-nums">
+                          {learnedCount > 0 ? (
+                            <>
+                              <span className="text-zinc-200">
+                                {learnedCount}/{totalCount} {t('dipelajari', 'learned')}
+                              </span>
+                              <span>·</span>
+                              <span>{totalCount} {t('line', 'lines')}</span>
+                            </>
+                          ) : (
+                            <span>{totalCount} {t('line', 'lines')}</span>
+                          )}
+                        </div>
+
+                        {/* Exact 3-segment thin track with zinc-950 notches */}
+                        <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-zinc-700/60 flex">
+                          <div
+                            className="h-full bg-violet-500 transition-all duration-300"
+                            style={{ width: `${Math.round(pct * 100)}%` }}
+                          />
+                          <span className="absolute left-1/3 inset-y-0 w-[3px] bg-[#09090b]" />
+                          <span className="absolute left-2/3 inset-y-0 w-[3px] bg-[#09090b]" />
+                        </div>
+
+                        <div className="font-nunito text-[13px] md:text-sm font-extrabold text-zinc-100 group-hover:text-white inline-flex items-center gap-1.5 pt-0.5">
+                          {learnedCount > 0
+                            ? t('Lanjutkan belajar', 'Continue learning')
+                            : t('Mulai belajar', 'Start learning')}
+                          <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Matching Community Courses (shown when searching by text or position) */}
+          {filteredCommunityCourses.length > 0 && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-nunito text-lg font-extrabold text-white">
+                  {t('Course Komunitas', 'Community Courses')} ({filteredCommunityCourses.length})
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('eco')}
+                  className="text-xs font-nunito font-bold text-zinc-400 hover:text-white inline-flex items-center gap-1 transition"
+                >
+                  {t('Lihat semua', 'View all')} <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 lg:gap-8">
+                {filteredCommunityCourses.map((course) => {
+                  const learnedCount = course.lines.filter(
+                    (l) => progress.learnedLines[lineKey(course.id, l.id)]
+                  ).length;
+                  const totalCount = course.lines.length;
+                  const pct = totalCount > 0 ? learnedCount / totalCount : 0;
+
+                  return (
+                    <div
+                      key={course.id}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => onSelectCourse(course)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          onSelectCourse(course);
+                        }
+                      }}
+                      className="cr-card group rounded-xl p-2 md:p-2.5 flex gap-3 md:gap-4 text-left cursor-pointer"
+                    >
+                      <div className="size-28 sm:size-36 md:size-44 shrink-0">
+                        <MiniBoard
+                          fen={course.previewFen}
+                          orientation={course.color}
+                          theme={settings.boardTheme}
+                          pieceStyle={settings.pieceStyle}
+                        />
+                      </div>
+                      <div className="flex-1 min-w-0 flex flex-col justify-between min-h-28 sm:min-h-36 md:h-44 py-0.5 pr-0.5 sm:pr-1">
+                        <div>
+                          <h3 className="font-nunito text-[15px] sm:text-[17px] md:text-xl font-extrabold leading-tight tracking-tight text-zinc-50 group-hover:text-fuchsia-300 transition-colors truncate">
+                            {course.title}
+                          </h3>
+                          <div className="flex items-center gap-2 mt-1">
+                            <span className="cr-badge-crimson h-4 px-1.5 rounded text-[9px] font-black uppercase inline-flex items-center tracking-wide">
+                              {course.eco}
+                            </span>
+                            <span className="font-nunito text-[13px] font-bold text-zinc-100">
+                              {translateColor(course.color, lang)} · {translateDifficulty(course.difficulty, lang)}
+                            </span>
+                          </div>
+                          <p className="mt-1.5 text-xs md:text-sm font-medium text-zinc-400 line-clamp-2 md:line-clamp-3 leading-snug">
+                            {course.description}
+                          </p>
+                        </div>
+                        <div className="space-y-2 mt-2">
+                          <div className="text-xs font-bold text-zinc-400 tabular-nums">
+                            {totalCount} {t('line', 'lines')}
+                          </div>
+                          <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-zinc-700/60 flex">
+                            <div
+                              className="h-full bg-violet-500 transition-all duration-300"
+                              style={{ width: `${Math.round(pct * 100)}%` }}
+                            />
+                          </div>
+                          <div className="font-nunito text-[13px] md:text-sm font-extrabold text-zinc-100 group-hover:text-white inline-flex items-center gap-1.5 pt-0.5">
+                            {t('Mulai belajar', 'Start learning')}
+                            <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Matching ECO Database Openings (shown when searching so openings like Bongcloud always appear directly!) */}
+          {visibleEcoCards.length > 0 && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-nunito text-lg font-extrabold text-white">
+                  {t('Database Pembukaan ECO', 'ECO Opening Database')} (
+                  {filteredEcoResults.length.toLocaleString(isEn ? 'en-US' : 'id-ID')})
+                </h2>
+                {filteredEcoResults.length > 12 && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('eco')}
+                    className="text-xs font-nunito font-bold text-zinc-400 hover:text-white inline-flex items-center gap-1 transition"
+                  >
+                    {t('Jelajahi semua', 'Browse all')} <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 lg:gap-6">
+                {visibleEcoCards.map(({ eco, fen }) => (
+                  <div
+                    key={`${eco.eco}-${eco.name}-${eco.pgn}`}
+                    className="cr-card rounded-xl p-2.5 flex gap-3.5 text-left"
+                  >
+                    <div className="size-24 sm:size-28 shrink-0">
+                      <MiniBoard
+                        fen={fen}
+                        orientation={searchBoardOrientation}
+                        theme={settings.boardTheme}
+                        pieceStyle={settings.pieceStyle}
+                      />
+                    </div>
+                    <div className="flex-1 min-w-0 flex flex-col justify-between py-0.5">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="cr-badge-crimson h-4 px-1.5 rounded text-[9px] font-black uppercase inline-flex items-center tracking-wide shrink-0">
+                            {eco.eco}
+                          </span>
+                          <h3 className="font-nunito text-sm sm:text-base font-extrabold text-zinc-50 truncate">
+                            {eco.name}
+                          </h3>
+                        </div>
+                        <p className="mt-1.5 text-xs font-mono text-zinc-400 line-clamp-2">
+                          {eco.pgn}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 mt-2.5">
                         <button
                           type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onDeleteCustomCourse(course.id);
-                          }}
-                          className="p-1 text-zinc-500 hover:text-red-400 transition shrink-0"
-                          title={t('Hapus course kustom', 'Delete custom course')}
-                          aria-label={isEn ? `Delete ${course.title}` : `Hapus ${course.title}`}
+                          onClick={() => handleTrainEcoOpening(eco, 'w')}
+                          className="px-3 py-1.5 rounded-lg bg-white hover:bg-zinc-200 text-zinc-950 font-nunito font-extrabold text-xs transition"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          {t('Latih Putih', 'Train White')}
                         </button>
-                      )}
-                    </div>
-
-                    {/* Crimson ECO badge + Side/Level byline (exact GM byline visual rhythm) */}
-                    <div className="flex items-center gap-2 mt-1">
-                      <span className="cr-badge-crimson h-4 px-1.5 rounded text-[9px] font-black uppercase inline-flex items-center tracking-wide">
-                        {course.eco}
-                      </span>
-                      <span className="font-nunito text-[13px] font-bold text-zinc-100 group-hover:text-amber-200 transition-colors">
-                        {translateColor(course.color, lang)} · {translateDifficulty(course.difficulty, lang)}
-                      </span>
-                    </div>
-
-                    <p className="mt-1.5 text-xs md:text-sm font-medium text-zinc-400 line-clamp-2 md:line-clamp-3 leading-snug">
-                      {course.description}
-                    </p>
-                  </div>
-
-                  {/* Bottom Meta + 3-Segment Progress Bar + "Mulai belajar ->" */}
-                  <div className="space-y-2 mt-2">
-                    <div className="flex items-center gap-1.5 text-xs font-bold text-zinc-400 tabular-nums">
-                      {learnedCount > 0 ? (
-                        <>
-                          <span className="text-zinc-200">
-                            {learnedCount}/{totalCount} {t('dipelajari', 'learned')}
-                          </span>
-                          <span>·</span>
-                          <span>{totalCount} {t('line', 'lines')}</span>
-                        </>
-                      ) : (
-                        <span>{totalCount} {t('line', 'lines')}</span>
-                      )}
-                    </div>
-
-                    {/* Exact 3-segment thin track with zinc-950 notches */}
-                    <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-zinc-700/60 flex">
-                      <div
-                        className="h-full bg-violet-500 transition-all duration-300"
-                        style={{ width: `${Math.round(pct * 100)}%` }}
-                      />
-                      <span className="absolute left-1/3 inset-y-0 w-[3px] bg-[#09090b]" />
-                      <span className="absolute left-2/3 inset-y-0 w-[3px] bg-[#09090b]" />
-                    </div>
-
-                    <div className="font-nunito text-[13px] md:text-sm font-extrabold text-zinc-100 group-hover:text-white inline-flex items-center gap-1.5 pt-0.5">
-                      {learnedCount > 0
-                        ? t('Lanjutkan belajar', 'Continue learning')
-                        : t('Mulai belajar', 'Start learning')}
-                      <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
+                        <button
+                          type="button"
+                          onClick={() => handleTrainEcoOpening(eco, 'b')}
+                          className="cr-soft-btn px-3 py-1.5 rounded-lg font-nunito font-bold text-xs"
+                        >
+                          {t('Latih Hitam', 'Train Black')}
+                        </button>
+                      </div>
                     </div>
                   </div>
-                </div>
+                ))}
               </div>
-            );
-          })}
+            </div>
+          )}
         </div>
       )}
       </div>
