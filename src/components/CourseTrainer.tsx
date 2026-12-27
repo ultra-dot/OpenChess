@@ -2,24 +2,25 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Chess } from 'chess.js';
 import confetti from 'canvas-confetti';
 import {
+  ArrowLeft,
   Award,
-  BookOpen,
   Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock,
-  Flame,
-  Gamepad2,
-  Hourglass,
+  Compass,
+  Crosshair,
+  Crown,
   Lightbulb,
-  Puzzle,
+  Repeat2,
   RotateCcw,
   Settings,
   Swords,
-  Target,
+  Timer,
   Undo2,
   Wand2,
+  Zap,
 } from 'lucide-react';
 import type {
   AppSettings,
@@ -131,9 +132,6 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
   const [depth, setDepth] = useState<DepthLevel>(savedDepth ?? 'full');
   const [showDepthModal, setShowDepthModal] = useState<boolean>(!savedDepth && course.lines.length >= 3);
   const [mode, setMode] = useState<TrainingMode>('learn');
-  const [showModeDock, setShowModeDock] = useState<boolean>(
-    () => typeof window === 'undefined' || window.innerWidth >= 768
-  );
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [showLineDropdown, setShowLineDropdown] = useState(false);
 
@@ -1518,11 +1516,11 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
     if (mode === 'learn' && !playoutActive && !lineComplete && !wrongPending) {
       const ann = currentLine.moves[ply];
       if (settings.arrowsMode !== 'off' && expectedMoveSquares && hintLevel === 0) {
-        pushArrow({ from: expectedMoveSquares.from, to: expectedMoveSquares.to, color: '#fa0' });
+        pushArrow({ from: expectedMoveSquares.from, to: expectedMoveSquares.to, color: '#81b64c' });
       }
       if (settings.arrowsMode !== 'off' && ann?.arrows && hintLevel === 0) {
         for (const a of ann.arrows) {
-          pushArrow({ ...a, color: a.color || '#fa0' });
+          pushArrow({ ...a, color: a.color || '#81b64c' });
         }
       }
       if (ann?.highlightSquares) {
@@ -1540,7 +1538,7 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
       !playoutGameOver &&
       playoutSuggestion
     ) {
-      pushArrow({ from: playoutSuggestion.from, to: playoutSuggestion.to, color: '#7c3aed' });
+      pushArrow({ from: playoutSuggestion.from, to: playoutSuggestion.to, color: '#81b64c' });
     }
     if (hoverSquareFromNote) {
       highlights.push(hoverSquareFromNote);
@@ -1708,58 +1706,47 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
 
   const learnedCount = learnedInCourse.length;
 
-  const secondaryModes: Array<{
+  const primaryModes: Array<{
     id: TrainingMode;
     label: string;
-    fullTitle: string;
-    dotColor: string;
     icon: React.ComponentType<{ className?: string }>;
-    iconColor: string;
-    subtext?: string;
+    meta?: string;
   }> = [
+    {
+      id: 'learn',
+      label: t('Belajar', 'Learn'),
+      icon: Compass,
+      meta: `${learnedCount}/${activeLines.length}`,
+    },
     {
       id: 'practice',
       label: t('Latihan', 'Practice'),
-      fullTitle: t('Latihan', 'Practice'),
-      dotColor: 'bg-amber-400',
-      icon: Target,
-      iconColor: 'text-rose-400',
-      subtext: `${duePracticeLines.length}/${activeLines.length}`,
-    },
-    {
-      id: 'drill',
-      label: 'Drill',
-      fullTitle: 'Drill',
-      dotColor: 'bg-rose-400',
-      icon: Flame,
-      iconColor: 'text-orange-400',
-    },
-    {
-      id: 'timetrial',
-      label: t('Waktu', 'Time'),
-      fullTitle: 'Time Trial',
-      dotColor: 'bg-sky-400',
-      icon: Hourglass,
-      iconColor: 'text-sky-400',
-    },
-    {
-      id: 'puzzles',
-      label: t('Puzzle', 'Puzzles'),
-      fullTitle: t('Puzzle', 'Puzzles'),
-      dotColor: 'bg-emerald-400',
-      icon: Puzzle,
-      iconColor: 'text-emerald-400',
+      icon: Repeat2,
+      meta: duePracticeLines.length > 0 ? `${duePracticeLines.length}` : undefined,
     },
     {
       id: 'arena',
       label: 'Arena',
-      fullTitle: 'Arena',
-      dotColor: 'bg-teal-400',
-      icon: Swords,
-      iconColor: 'text-teal-300',
-      subtext: `${arenaElo}`,
+      icon: Crown,
+      meta: `${arenaElo}`,
     },
   ];
+
+  const challengeModes: Array<{
+    id: TrainingMode;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }> = [
+    { id: 'drill', label: 'Drill', icon: Zap },
+    { id: 'timetrial', label: t('Waktu', 'Time'), icon: Timer },
+    { id: 'puzzles', label: t('Puzzle', 'Puzzles'), icon: Crosshair },
+  ];
+
+  const playedMoveTrail = useMemo(() => {
+    if (mode === 'arena') return arenaMoves;
+    if (mode === 'puzzles') return [];
+    return currentLine.moves.slice(0, ply).map((m) => m.san);
+  }, [mode, arenaMoves, currentLine.moves, ply]);
 
   // Render coach text with interactive hoverable/clickable chess squares & SAN moves (e.g. f7, Bc4, Ng5, d4)
   const renderInteractiveCoachText = (text: string) => {
@@ -1776,7 +1763,7 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
             onMouseEnter={() => setHoverSquareFromNote(sq)}
             onMouseLeave={() => setHoverSquareFromNote(null)}
             onClick={() => setHoverSquareFromNote((cur) => (cur === sq ? null : sq))}
-            className="inline font-bold text-violet-700 hover:bg-violet-100 rounded px-0.5 transition cursor-pointer"
+            className="inline font-bold text-[#a3d96c] hover:bg-[#81b64c]/20 rounded px-0.5 transition cursor-pointer"
             title={t(`Sorot petak ${sq.toUpperCase()} di papan`, `Highlight square ${sq.toUpperCase()} on board`)}
           >
             {part}
@@ -1789,18 +1776,16 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
 
   return (
     <div className="w-full pb-8">
-      {/* full-width thin rounded progress track below navbar */}
-      <div className="max-w-[1360px] mx-auto px-4 sm:px-8 pt-1 pb-3">
-        <div className="h-2.5 w-full rounded-full bg-zinc-900 overflow-hidden">
-          <div
-            className="h-full rounded-full bg-violet-500 transition-all duration-300"
-            style={{ width: `${lineProgressPct}%` }}
-          />
-        </div>
+      {/* Subtle full-width OpenChess green progress strip */}
+      <div className="w-full h-1 bg-zinc-900 mb-3.5">
+        <div
+          className="h-full bg-[#81b64c] transition-all duration-300"
+          style={{ width: `${lineProgressPct}%` }}
+        />
       </div>
 
       {/* Centered Split-Screen Trainer (Responsive Phone -> Tablet -> Desktop) */}
-      <div className="max-w-[1200px] mx-auto px-2.5 sm:px-6 flex flex-col md:flex-row items-center md:items-stretch justify-center gap-3.5 md:gap-4 lg:gap-5">
+      <div className="max-w-[1200px] mx-auto px-2.5 sm:px-6 flex flex-col md:flex-row items-center md:items-stretch justify-center gap-4 lg:gap-6">
         {/* Left: Eval Bar + Chessboard + Captured Pieces Strips */}
         <div className={`w-full md:flex-1 min-w-0 ${boardMaxWidthClass} flex flex-col gap-1.5`}>
           <CapturedBar
@@ -1835,6 +1820,7 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
             showEvalBar={settings.showEvalBar}
             evalCp={evalCp}
             evalMate={evalMate}
+            language={lang}
             onMove={handleUserMove}
           />
           <CapturedBar
@@ -1850,53 +1836,49 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
           />
         </div>
 
-        {/* Right: Dark Panel (zinc-900/50 + white speech bubble + violet Learn + 5 tiles + bottom toolbar) */}
-        <div className="w-full md:w-[320px] lg:w-[360px] xl:w-[400px] shrink-0 rounded-xl border border-zinc-800/70 bg-zinc-900/50 p-3 sm:p-4 flex flex-col justify-between gap-3 sm:gap-3.5 md:max-h-[680px]">
-          {/* Panel Header: Book icon + Mode + Course Title + #1 Dropdown */}
-          <div className="flex items-center justify-between gap-2 relative">
+        {/* Right: Single-Surface OpenChess Panel (zero nested boxes, crisp 4-tier hairline hierarchy) */}
+        <aside className="w-full md:w-[330px] lg:w-[375px] xl:w-[410px] shrink-0 rounded-2xl border border-zinc-800/80 bg-[#121216] flex flex-col justify-between md:max-h-[680px] overflow-hidden">
+          {/* TIER 1: Minimal Flat Header */}
+          <div className="px-4 sm:px-5 py-3.5 border-b border-zinc-800/70 flex items-center justify-between gap-2 relative">
             <div className="flex items-center gap-2 min-w-0">
-              <button
-                type="button"
-                onClick={() => setShowModeDock((v) => !v)}
-                className="flex items-center gap-1.5 font-nunito font-bold text-[15px] text-white hover:text-violet-300 transition shrink-0"
-              >
-                <BookOpen className="w-4 h-4 text-sky-300" />
-                {modeLabel[mode]}
-              </button>
               <button
                 type="button"
                 onClick={onBack}
                 title={t('Kembali ke katalog', 'Back to catalog')}
-                className="text-[15px] font-medium text-zinc-400 hover:text-zinc-200 truncate transition"
+                aria-label={t('Kembali ke katalog', 'Back to catalog')}
+                className="p-1 -ml-1 rounded-md text-zinc-400 hover:text-white hover:bg-zinc-800/60 transition shrink-0"
               >
-                {course.title}
+                <ArrowLeft className="w-4 h-4" />
               </button>
+              <span className="font-nunito font-extrabold text-[15px] text-white truncate">
+                {course.title}
+              </span>
             </div>
 
-            {/* Line selector #1 ⌄ (or live Time / Drill badge) */}
+            {/* Line selector #1/147 ⌄ (or live Time / Drill indicator) */}
             {mode === 'timetrial' ? (
-              <span className="font-mono text-xs font-bold text-amber-300 bg-zinc-800 px-2 py-1 rounded-lg flex items-center gap-1">
+              <span className="font-mono text-xs font-bold text-amber-400 inline-flex items-center gap-1 shrink-0">
                 <Clock className="w-3.5 h-3.5" /> {timeLeft}s
               </span>
             ) : mode === 'drill' ? (
-              <span className="font-mono text-xs font-bold text-amber-300 bg-zinc-800 px-2 py-1 rounded-lg">
+              <span className="font-mono text-xs font-bold text-[#81b64c] shrink-0">
                 Streak {drillStreak}
               </span>
             ) : (
-              <div className="relative">
+              <div className="relative shrink-0">
                 <button
                   type="button"
                   onClick={() => setShowLineDropdown((v) => !v)}
                   title={t('Pilih Variasi', 'Select Variation')}
-                  className="text-sm font-semibold text-zinc-400 hover:text-white flex items-center gap-1 px-1.5 py-0.5 rounded-md transition"
+                  className="px-2 py-1 -mr-1 rounded-md text-xs font-mono font-bold text-zinc-400 hover:text-white hover:bg-zinc-800/60 inline-flex items-center gap-1 transition"
                 >
-                  #{lineIndex + 1}
+                  #{lineIndex + 1}/{activeLines.length}
                   <ChevronDown className="w-3.5 h-3.5" />
                 </button>
 
                 {showLineDropdown && (
-                  <div className="absolute right-0 mt-1.5 w-[min(18rem,calc(100vw-2rem))] max-h-72 overflow-y-auto bg-[#18181b] border border-zinc-800 rounded-xl shadow-2xl p-1.5 z-30 space-y-1">
-                    <p className="px-2 pt-1 pb-0.5 text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+                  <div className="absolute right-0 mt-1.5 w-[min(18rem,calc(100vw-2rem))] max-h-72 overflow-y-auto bg-[#16161b] border border-zinc-800 rounded-xl shadow-2xl p-1.5 z-30 space-y-0.5">
+                    <p className="px-2 pt-1 pb-1 text-[10px] font-bold uppercase tracking-wider text-zinc-500">
                       {t('Pilih Variasi', 'Select Variation')}
                     </p>
                     {onUpdateCourse && (
@@ -1904,9 +1886,9 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
                         type="button"
                         disabled={expandingSf19}
                         onClick={handleExpandWithStockfish}
-                        className="w-full px-2.5 py-2 rounded-lg text-xs font-nunito font-bold bg-zinc-900 hover:bg-zinc-800 border border-zinc-700/80 text-zinc-200 flex items-center justify-center gap-1.5 transition disabled:opacity-60"
+                        className="w-full px-2.5 py-2 mb-1 rounded-lg text-xs font-nunito font-bold bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-200 flex items-center justify-center gap-1.5 transition disabled:opacity-60"
                       >
-                        <Wand2 className="w-3.5 h-3.5 text-violet-400 shrink-0" />
+                        <Wand2 className="w-3.5 h-3.5 text-[#81b64c] shrink-0" />
                         <span className="truncate">
                           {expandingSf19
                             ? expandStatus || t('Memperluas...', 'Expanding...')
@@ -1927,14 +1909,15 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
                           }}
                           className={`w-full text-left px-2.5 py-2 rounded-lg text-xs flex items-center justify-between gap-2 transition ${
                             idx === lineIndex
-                              ? 'bg-violet-600/25 text-white font-bold'
-                              : 'text-zinc-300 hover:bg-zinc-800'
+                              ? 'bg-[#81b64c]/15 text-white font-bold'
+                              : 'text-zinc-300 hover:bg-zinc-800/70'
                           }`}
                         >
                           <span className="truncate">
-                            #{idx + 1} {l.name}
+                            <span className="font-mono text-zinc-500 mr-1.5">#{idx + 1}</span>
+                            {l.name}
                           </span>
-                          {done && <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />}
+                          {done && <Check className="w-3.5 h-3.5 text-[#81b64c] shrink-0" />}
                         </button>
                       );
                     })}
@@ -1950,9 +1933,9 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
               type="button"
               disabled={expandingSf19}
               onClick={handleExpandWithStockfish}
-              className="w-full h-9 px-3 rounded-lg bg-[#18181c] hover:bg-[#202026] border border-zinc-800 text-xs font-nunito font-bold text-zinc-200 flex items-center justify-center gap-2 transition disabled:opacity-60"
+              className="w-full px-4 py-2 border-b border-zinc-800/70 bg-[#15151a] hover:bg-[#1a1a21] text-xs font-nunito font-bold text-zinc-300 flex items-center justify-center gap-2 transition disabled:opacity-60"
             >
-              <Wand2 className="w-3.5 h-3.5 text-violet-400 shrink-0" />
+              <Wand2 className="w-3.5 h-3.5 text-[#81b64c] shrink-0" />
               <span className="truncate">
                 {expandingSf19
                   ? expandStatus || t('Stockfish 19 sedang menyusun variasi...', 'Stockfish 19 is building variations...')
@@ -1964,450 +1947,472 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
             </button>
           )}
 
-          {/* Middle Section: Crowned Pawn Avatar + Crisp White Speech Bubble */}
-          <div className="flex items-start gap-2.5 flex-1 min-h-0">
-            <OpenChessLogo className="w-7 h-7 shrink-0 mt-1" />
-
-            <div className="relative flex-1 max-h-full flex flex-col">
-              {/* Left speech bubble pointer tail */}
-              <span
-                className={`absolute -left-1.5 top-3.5 w-3 h-3 rotate-45 ${
-                  feedback.type === 'complete' ? 'bg-emerald-50' : 'bg-white'
-                }`}
-                aria-hidden="true"
-              />
-
-              <div
-                className={`relative z-10 rounded-xl px-4 py-3.5 overflow-y-auto max-h-[360px] leading-relaxed shadow-sm ${
-                  feedback.type === 'complete'
-                    ? 'bg-emerald-50 text-emerald-950'
-                    : 'bg-white text-zinc-900'
-                }`}
-              >
+          {/* TIER 2: Hero Coach Note + Flat Move Trail (zero inner bubble box!) */}
+          <div className="flex-1 px-4 sm:px-5 py-4 sm:py-5 flex flex-col justify-between gap-4 overflow-y-auto min-h-0">
+            <div
+              className={`pl-3.5 border-l-2 space-y-3 transition-colors ${
+                wrongPending || playoutMistakePending || feedback.type === 'wrong'
+                  ? 'border-red-500'
+                  : feedback.type === 'complete' || lineComplete
+                  ? 'border-[#81b64c]'
+                  : 'border-[#81b64c]/80'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <OpenChessLogo className="w-4.5 h-4.5 shrink-0" />
+                  <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-zinc-400 truncate">
+                    {playoutActive
+                      ? t('Middlegame', 'Middlegame')
+                      : modeLabel[mode]}{' '}
+                    · {currentLine.name}
+                  </span>
+                </div>
                 {feedback.type === 'complete' && (
-                  <div className="flex items-center justify-between gap-2 mb-1.5">
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-600 text-white font-nunito font-black text-[11px] uppercase tracking-wider">
-                      {mode === 'learn' ? t('DIPELAJARI! +1', 'LEARNED! +1') : t('SELESAI!', 'COMPLETED!')}
+                  <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#81b64c] shrink-0">
+                    {mode === 'learn' ? t('Dipelajari', 'Learned') : t('Selesai', 'Done')}
+                  </span>
+                )}
+              </div>
+
+              <p className={`${coachTextSizeClass} whitespace-pre-line font-medium text-zinc-100 leading-relaxed`}>
+                {renderInteractiveCoachText(
+                  feedback.text || t('Gerakkan bidak di papan untuk memulai.', 'Move a piece on the board to begin.')
+                )}
+              </p>
+
+              {/* Expected move pill in Learn mode */}
+              {mode === 'learn' &&
+                !playoutActive &&
+                expectedMoveSquares &&
+                !wrongPending &&
+                !lineComplete && (
+                  <p className="text-sm font-nunito font-extrabold text-zinc-300">
+                    {t('Mainkan', 'Play')}{' '}
+                    <span className="font-mono text-[#a3d96c] bg-[#81b64c]/15 px-1.5 py-0.5 rounded">
+                      {expectedMoveSquares.san}
                     </span>
-                    <span className="font-mono text-[11px] font-bold text-emerald-700 tabular-nums">
-                      {learnedCount}/{activeLines.length} {t('line', 'lines')}
+                  </p>
+                )}
+
+              {/* "Try again" on wrong move */}
+              {wrongPending && (
+                <div className="pt-0.5">
+                  <button
+                    type="button"
+                    onClick={handleUndoWrong}
+                    className="h-9 px-3.5 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 font-nunito font-extrabold text-xs inline-flex items-center gap-1.5 transition"
+                  >
+                    <Undo2 className="w-3.5 h-3.5" />
+                    {t('Coba lagi', 'Try again')}
+                  </button>
+                </div>
+              )}
+
+              {mode === 'arena' && arenaLastOpponentInfo && (
+                <p className="text-xs font-mono text-zinc-500">{arenaLastOpponentInfo}</p>
+              )}
+
+              {/* Arena finished summary */}
+              {mode === 'arena' && arenaResult && (
+                <div className="pt-3 border-t border-zinc-800/80 space-y-2 text-xs">
+                  <div className="flex justify-between font-mono font-bold text-zinc-300">
+                    <span className="text-zinc-500">{t('Evaluasi Akhir', 'Final Evaluation')}</span>
+                    <span>{formatEvalScore(arenaResult.evalCp)}</span>
+                  </div>
+                  <div className="flex justify-between font-mono font-bold text-zinc-300">
+                    <span className="text-zinc-500">Arena Elo</span>
+                    <span className={arenaResult.delta >= 0 ? 'text-[#81b64c]' : 'text-red-400'}>
+                      {arenaResult.delta >= 0 ? `+${arenaResult.delta}` : arenaResult.delta} ({arenaElo})
                     </span>
                   </div>
-                )}
+                  <button
+                    type="button"
+                    onClick={startArenaGame}
+                    className="w-full h-9 rounded-lg bg-[#81b64c] hover:bg-[#73a443] text-zinc-950 font-nunito font-black text-xs transition"
+                  >
+                    {t('Main Arena Lagi', 'Play Arena Again')}
+                  </button>
+                </div>
+              )}
 
-                <p className={`${coachTextSizeClass} whitespace-pre-line font-medium`}>
-                  {renderInteractiveCoachText(
-                    feedback.text || t('Gerakkan bidak di papan untuk memulai.', 'Move a piece on the board to begin.')
-                  )}
-                </p>
-
-                {/* "Try again" button inside white bubble on wrong move */}
-                {wrongPending && (
-                  <div className="mt-3">
-                    <button
-                      type="button"
-                      onClick={handleUndoWrong}
-                      className="px-4 py-2 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white font-nunito font-bold text-xs inline-flex items-center gap-1.5 transition"
-                    >
-                      <Undo2 className="w-3.5 h-3.5" />
-                      {t('Coba lagi', 'Try again')}
-                    </button>
-                  </div>
-                )}
-
-                {mode === 'arena' && arenaLastOpponentInfo && (
-                  <p className="mt-2 text-xs font-mono text-zinc-600">{arenaLastOpponentInfo}</p>
-                )}
-
-                {/* Arena finished summary */}
-                {mode === 'arena' && arenaResult && (
-                  <div className="mt-3 pt-3 border-t border-zinc-200 space-y-2 text-xs">
-                    <div className="flex justify-between font-mono font-bold">
-                      <span>{t('Evaluasi Akhir:', 'Final Evaluation:')}</span>
-                      <span>{formatEvalScore(arenaResult.evalCp)}</span>
-                    </div>
-                    <div className="flex justify-between font-mono font-bold">
-                      <span>Arena Elo:</span>
-                      <span className={arenaResult.delta >= 0 ? 'text-emerald-700' : 'text-red-700'}>
-                        {arenaResult.delta >= 0 ? `+${arenaResult.delta}` : arenaResult.delta} ({arenaElo})
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={startArenaGame}
-                      className="w-full py-2 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white font-nunito font-bold text-xs"
-                    >
-                      {t('Main Arena Lagi', 'Play Arena Again')}
-                    </button>
-                  </div>
-                )}
-
-                {/* Active Middlegame Playout controls inside coach bubble */}
-                {playoutActive && (
-                  <div className="mt-3 pt-3 border-t border-zinc-200 space-y-2.5">
-                    {/* Blunder / Mistake quick Step Back or Continue buttons */}
-                    {playoutMistakePending && (
-                      <div className="flex gap-2">
-                        <button
-                          type="button"
-                          onClick={handlePlayoutStepBack}
-                          className="flex-1 py-2 px-3 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white font-nunito font-bold text-xs inline-flex items-center justify-center gap-1.5 transition"
-                        >
-                          <Undo2 className="w-3.5 h-3.5" />
-                          {t('Mundur & Coba Lagi', 'Step Back & Retry')}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={handleContinueAfterMistake}
-                          className="py-2 px-3 rounded-lg bg-zinc-200 hover:bg-zinc-300 text-zinc-900 font-nunito font-bold text-xs transition shrink-0"
-                        >
-                          {t('Tetap Lanjut →', 'Keep Playing →')}
-                        </button>
-                      </div>
-                    )}
-
-                    {/* Guided Coach vs Free Arena Toggle + Arrow Toggle */}
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="inline-flex rounded-lg bg-zinc-200/80 p-0.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setPlayoutCoachOn(true);
-                            playoutCoachOnRef.current = true;
-                            if (!playoutThinking && !playoutMistakePending && !playoutGameOver) {
-                              requestPlayoutCoachSuggestion(fen);
-                            }
-                          }}
-                          className={`px-2.5 py-1 rounded-md font-nunito font-bold text-[11px] transition ${
-                            playoutCoachOn
-                              ? 'bg-violet-600 text-white shadow-sm'
-                              : 'text-zinc-700 hover:text-zinc-950'
-                          }`}
-                        >
-                          {t('Dipandu', 'Guided')}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setPlayoutCoachOn(false);
-                            playoutCoachOnRef.current = false;
-                            setPlayoutMistakePending(null);
-                            setBoardBadge(null);
-                          }}
-                          className={`px-2.5 py-1 rounded-md font-nunito font-bold text-[11px] transition ${
-                            !playoutCoachOn
-                              ? 'bg-zinc-900 text-white shadow-sm'
-                              : 'text-zinc-700 hover:text-zinc-950'
-                          }`}
-                        >
-                          {t('Bebas', 'Free Play')}
-                        </button>
-                      </div>
-
-                      {playoutCoachOn && (
-                        <button
-                          type="button"
-                          onClick={() => setPlayoutShowArrow((v) => !v)}
-                          className="px-2 py-1 rounded-md bg-zinc-200/80 hover:bg-zinc-300 text-zinc-800 font-nunito font-bold text-[11px] transition"
-                        >
-                          {playoutShowArrow
-                            ? t('Sembunyikan Panah', 'Hide Arrow')
-                            : t('Tampilkan Panah', 'Show Arrow')}
-                        </button>
-                      )}
-                    </div>
-
-                    {/* Opponent Elo Selector */}
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
-                        {t('Level Lawan', 'Opponent Elo')}
-                      </span>
-                      <div className="flex items-center gap-1">
-                        {[600, 900, 1200, 1600, 2000].map((elo) => (
-                          <button
-                            key={elo}
-                            type="button"
-                            onClick={() => setPlayoutElo(elo)}
-                            className={`px-1.5 py-0.5 rounded font-mono text-[10px] font-bold transition ${
-                              playoutElo === elo
-                                ? 'bg-zinc-900 text-white'
-                                : 'bg-zinc-200/80 text-zinc-700 hover:bg-zinc-300'
-                            }`}
-                          >
-                            {elo}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Step Back / Next Line / Reset Line */}
-                    <div className="flex gap-1.5">
+              {/* Active Middlegame Playout controls (flat dark styling) */}
+              {playoutActive && (
+                <div className="pt-3 border-t border-zinc-800/80 space-y-2.5">
+                  {playoutMistakePending && (
+                    <div className="flex gap-2">
                       <button
                         type="button"
                         onClick={handlePlayoutStepBack}
-                        disabled={playoutHistory.length === 0 && !playoutMistakePending}
-                        className="py-2 px-2.5 rounded-lg bg-zinc-200 hover:bg-zinc-300 disabled:opacity-40 text-zinc-900 font-nunito font-bold text-xs inline-flex items-center gap-1 transition shrink-0"
-                        title={t('Mundur 1 langkah (←)', 'Step back 1 turn (←)')}
+                        className="flex-1 h-9 px-3 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 font-nunito font-extrabold text-xs inline-flex items-center justify-center gap-1.5 transition"
                       >
                         <Undo2 className="w-3.5 h-3.5" />
-                        {t('Mundur', 'Back')}
+                        {t('Mundur & Coba Lagi', 'Step Back & Retry')}
                       </button>
                       <button
                         type="button"
-                        onClick={() => startLine((lineIndex + 1) % activeLines.length, mode)}
-                        className="flex-1 py-2 px-3 rounded-lg bg-violet-600 hover:bg-violet-700 text-white font-nunito font-bold text-xs transition"
+                        onClick={handleContinueAfterMistake}
+                        className="h-9 px-3 rounded-lg text-zinc-300 hover:text-white hover:bg-zinc-800/80 font-nunito font-bold text-xs transition shrink-0"
                       >
-                        {t('Line Berikutnya →', 'Next Line →')}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => startLine(lineIndex, mode)}
-                        className="py-2 px-2.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white font-nunito font-bold text-xs transition shrink-0"
-                      >
-                        {t('Ulangi', 'Reset')}
+                        {t('Tetap Lanjut →', 'Keep Playing →')}
                       </button>
                     </div>
-                  </div>
-                )}
+                  )}
 
-                {/* Next Line / Play Middlegame / Next Puzzle buttons inside bubble when completed */}
-                {lineComplete && !playoutActive && mode !== 'drill' && mode !== 'timetrial' && (
-                  <div className="mt-3 space-y-2">
-                    <div className="flex flex-wrap gap-2">
-                      {mode === 'learn' && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => startLine((lineIndex + 1) % activeLines.length, 'learn')}
-                            className="flex-1 py-2 px-3 rounded-lg bg-violet-600 hover:bg-violet-700 text-white font-nunito font-bold text-xs transition"
-                          >
-                            {t('Line Berikutnya →', 'Next Line →')}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={startMiddlegamePlayout}
-                            className="py-2 px-3 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white font-nunito font-bold text-xs inline-flex items-center gap-1 transition shrink-0"
-                            title={t(
-                              'Lanjut mainkan posisi akhir ini melawan Stockfish 19',
-                              'Play out this exact ending position against Stockfish 19'
-                            )}
-                          >
-                            <Swords className="w-3.5 h-3.5" />
-                            {t('Lanjut Main →', 'Play Middlegame →')}
-                          </button>
-                        </>
-                      )}
-                      {mode === 'practice' && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const nextDue = duePracticeLines.find((d) => d.line.id !== currentLine.id)?.line;
-                              const fallback =
-                                learnedInCourse[(lineIndex + 1) % Math.max(1, learnedInCourse.length)] ??
-                                activeLines[0];
-                              const target = nextDue ?? fallback;
-                              const idx = Math.max(0, activeLines.findIndex((l) => l.id === target.id));
-                              startLine(idx, 'practice');
-                            }}
-                            className="flex-1 py-2 px-3 rounded-lg bg-violet-600 hover:bg-violet-700 text-white font-nunito font-bold text-xs transition"
-                          >
-                            {t('Ulang Line Berikutnya →', 'Practice Next Line →')}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={startMiddlegamePlayout}
-                            className="py-2 px-3 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white font-nunito font-bold text-xs inline-flex items-center gap-1 transition shrink-0"
-                          >
-                            <Swords className="w-3.5 h-3.5" />
-                            {t('Lanjut Main →', 'Play Middlegame →')}
-                          </button>
-                        </>
-                      )}
-                      {mode === 'puzzles' && (
-                        <button
-                          type="button"
-                          onClick={() => startPuzzle(puzzleIdx + 1)}
-                          className="flex-1 py-2 px-3 rounded-lg bg-violet-600 hover:bg-violet-700 text-white font-nunito font-bold text-xs transition"
-                        >
-                          {t('Puzzle Berikutnya →', 'Next Puzzle →')}
-                        </button>
-                      )}
-                    </div>
-                    {onGoToMiddlegame && (mode === 'learn' || mode === 'practice') && (
+                  {/* Guided vs Free Play toggle + Arrow toggle */}
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="inline-flex items-center gap-3 text-xs font-nunito font-bold">
                       <button
                         type="button"
-                        onClick={() => onGoToMiddlegame(hasConnectedTrack ? course.id : undefined)}
-                        className="w-full py-1.5 px-3 rounded-lg bg-emerald-600/15 hover:bg-emerald-600/25 text-emerald-900 border border-emerald-600/30 font-nunito font-extrabold text-xs transition"
+                        onClick={() => {
+                          setPlayoutCoachOn(true);
+                          playoutCoachOnRef.current = true;
+                          if (!playoutThinking && !playoutMistakePending && !playoutGameOver) {
+                            requestPlayoutCoachSuggestion(fen);
+                          }
+                        }}
+                        className={`transition ${
+                          playoutCoachOn ? 'text-[#81b64c]' : 'text-zinc-500 hover:text-zinc-200'
+                        }`}
                       >
-                        {hasConnectedTrack
-                          ? t(
-                              `Pelajari Rencana Middlegame ${course.title} →`,
-                              `Study ${course.title} Middlegame Plans →`
-                            )
-                          : t('Buka Jalur Belajar Middlegame →', 'Open Middlegame Learning Path →')}
+                        {t('Dipandu', 'Guided')}
+                      </button>
+                      <span className="text-zinc-700">·</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPlayoutCoachOn(false);
+                          playoutCoachOnRef.current = false;
+                          setPlayoutMistakePending(null);
+                          setBoardBadge(null);
+                        }}
+                        className={`transition ${
+                          !playoutCoachOn ? 'text-[#81b64c]' : 'text-zinc-500 hover:text-zinc-200'
+                        }`}
+                      >
+                        {t('Bebas', 'Free Play')}
+                      </button>
+                    </div>
+
+                    {playoutCoachOn && (
+                      <button
+                        type="button"
+                        onClick={() => setPlayoutShowArrow((v) => !v)}
+                        className="text-[11px] font-nunito font-bold text-zinc-400 hover:text-white transition"
+                      >
+                        {playoutShowArrow
+                          ? t('Sembunyikan Panah', 'Hide Arrow')
+                          : t('Tampilkan Panah', 'Show Arrow')}
                       </button>
                     )}
                   </div>
-                )}
 
-                {/* Drill / TimeTrial game over */}
-                {(drillOver || trialOver) && (
-                  <div className="mt-3 pt-3 border-t border-red-200 flex items-center justify-between gap-2">
-                    <span className="font-nunito font-extrabold text-xs flex items-center gap-1">
-                      <Award className="w-4 h-4 text-amber-600" />
-                      {drillOver ? `Streak: ${drillStreak}` : `${t('Skor', 'Score')}: ${trialScore}`}
+                  {/* Opponent Elo Selector */}
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-mono uppercase tracking-wider text-zinc-500">
+                      Elo
                     </span>
+                    <div className="flex items-center gap-1">
+                      {[600, 900, 1200, 1600, 2000].map((elo) => (
+                        <button
+                          key={elo}
+                          type="button"
+                          onClick={() => setPlayoutElo(elo)}
+                          className={`px-1.5 py-0.5 rounded font-mono text-[11px] font-bold transition ${
+                            playoutElo === elo
+                              ? 'bg-[#81b64c]/20 text-[#a3d96c]'
+                              : 'text-zinc-500 hover:text-zinc-200'
+                          }`}
+                        >
+                          {elo}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Step Back / Next Line / Reset */}
+                  <div className="flex gap-1.5 pt-0.5">
                     <button
                       type="button"
-                      onClick={() => switchMode(mode)}
-                      className="px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white font-nunito font-bold text-xs"
+                      onClick={handlePlayoutStepBack}
+                      disabled={playoutHistory.length === 0 && !playoutMistakePending}
+                      className="h-9 px-2.5 rounded-lg text-zinc-300 hover:text-white hover:bg-zinc-800/70 disabled:opacity-35 font-nunito font-bold text-xs inline-flex items-center gap-1 transition shrink-0"
+                      title={t('Mundur 1 langkah (←)', 'Step back 1 turn (←)')}
                     >
-                      {t('Coba Lagi', 'Try Again')}
+                      <Undo2 className="w-3.5 h-3.5" />
+                      {t('Mundur', 'Back')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => startLine((lineIndex + 1) % activeLines.length, mode)}
+                      className="flex-1 h-9 px-3 rounded-lg bg-[#81b64c] hover:bg-[#73a443] text-zinc-950 font-nunito font-black text-xs transition"
+                    >
+                      {t('Line Berikutnya →', 'Next Line →')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => startLine(lineIndex, mode)}
+                      className="h-9 px-2.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/70 font-nunito font-bold text-xs transition shrink-0"
+                    >
+                      {t('Ulangi', 'Reset')}
                     </button>
                   </div>
-                )}
-              </div>
+                </div>
+              )}
+
+              {/* Next Line / Play Middlegame / Next Puzzle buttons when completed */}
+              {lineComplete && !playoutActive && mode !== 'drill' && mode !== 'timetrial' && (
+                <div className="pt-1 space-y-2">
+                  <div className="flex flex-wrap gap-2">
+                    {mode === 'learn' && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => startLine((lineIndex + 1) % activeLines.length, 'learn')}
+                          className="flex-1 h-9 px-3.5 rounded-lg bg-[#81b64c] hover:bg-[#73a443] text-zinc-950 font-nunito font-black text-xs transition"
+                        >
+                          {t('Line Berikutnya →', 'Next Line →')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={startMiddlegamePlayout}
+                          className="h-9 px-3 rounded-lg text-zinc-200 hover:text-white hover:bg-zinc-800/80 font-nunito font-bold text-xs inline-flex items-center gap-1.5 transition shrink-0"
+                          title={t(
+                            'Lanjut mainkan posisi akhir ini melawan Stockfish 19',
+                            'Play out this exact ending position against Stockfish 19'
+                          )}
+                        >
+                          <Swords className="w-3.5 h-3.5 text-[#81b64c]" />
+                          {t('Lanjut Main →', 'Play Middlegame →')}
+                        </button>
+                      </>
+                    )}
+                    {mode === 'practice' && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const nextDue = duePracticeLines.find((d) => d.line.id !== currentLine.id)?.line;
+                            const fallback =
+                              learnedInCourse[(lineIndex + 1) % Math.max(1, learnedInCourse.length)] ??
+                              activeLines[0];
+                            const target = nextDue ?? fallback;
+                            const idx = Math.max(0, activeLines.findIndex((l) => l.id === target.id));
+                            startLine(idx, 'practice');
+                          }}
+                          className="flex-1 h-9 px-3.5 rounded-lg bg-[#81b64c] hover:bg-[#73a443] text-zinc-950 font-nunito font-black text-xs transition"
+                        >
+                          {t('Ulang Line Berikutnya →', 'Practice Next Line →')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={startMiddlegamePlayout}
+                          className="h-9 px-3 rounded-lg text-zinc-200 hover:text-white hover:bg-zinc-800/80 font-nunito font-bold text-xs inline-flex items-center gap-1.5 transition shrink-0"
+                        >
+                          <Swords className="w-3.5 h-3.5 text-[#81b64c]" />
+                          {t('Lanjut Main →', 'Play Middlegame →')}
+                        </button>
+                      </>
+                    )}
+                    {mode === 'puzzles' && (
+                      <button
+                        type="button"
+                        onClick={() => startPuzzle(puzzleIdx + 1)}
+                        className="flex-1 h-9 px-3.5 rounded-lg bg-[#81b64c] hover:bg-[#73a443] text-zinc-950 font-nunito font-black text-xs transition"
+                      >
+                        {t('Puzzle Berikutnya →', 'Next Puzzle →')}
+                      </button>
+                    )}
+                  </div>
+                  {onGoToMiddlegame && (mode === 'learn' || mode === 'practice') && (
+                    <button
+                      type="button"
+                      onClick={() => onGoToMiddlegame(hasConnectedTrack ? course.id : undefined)}
+                      className="text-xs font-nunito font-bold text-[#a3d96c] hover:text-white inline-flex items-center gap-1 transition"
+                    >
+                      {hasConnectedTrack
+                        ? t(
+                            `Pelajari Rencana Middlegame ${course.title} →`,
+                            `Study ${course.title} Middlegame Plans →`
+                          )
+                        : t('Buka Jalur Belajar Middlegame →', 'Open Middlegame Learning Path →')}
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {/* Drill / TimeTrial game over */}
+              {(drillOver || trialOver) && (
+                <div className="pt-3 border-t border-zinc-800/80 flex items-center justify-between gap-2">
+                  <span className="font-nunito font-extrabold text-xs text-zinc-200 flex items-center gap-1.5">
+                    <Award className="w-4 h-4 text-amber-400" />
+                    {drillOver ? `Streak: ${drillStreak}` : `${t('Skor', 'Score')}: ${trialScore}`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => switchMode(mode)}
+                    className="h-8 px-3 rounded-lg bg-[#81b64c] hover:bg-[#73a443] text-zinc-950 font-nunito font-black text-xs"
+                  >
+                    {t('Coba Lagi', 'Try Again')}
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Flat Move Trail — pure typography, zero container box */}
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-xs text-zinc-500">
+              {playedMoveTrail.length === 0 ? (
+                <span className="font-sans text-xs text-zinc-600">
+                  {t('Belum ada langkah dimainkan.', 'No moves played yet.')}
+                </span>
+              ) : (
+                playedMoveTrail.map((san, idx) => (
+                  <span
+                    key={`${idx}-${san}`}
+                    className={idx === playedMoveTrail.length - 1 ? 'text-zinc-100 font-bold' : ''}
+                  >
+                    {idx % 2 === 0 && (
+                      <span className="text-zinc-600 mr-1">{Math.floor(idx / 2) + 1}.</span>
+                    )}
+                    {san}
+                  </span>
+                ))
+              )}
             </div>
           </div>
 
-          {/* Embedded Mode Dock (Violet Learn Card + 5 Horizontal Mode Tiles) */}
-          {showModeDock && (
-            <div className="space-y-2">
-              {/* Primary Vivid Violet Learn Button */}
-              <button
-                type="button"
-                onClick={() => switchMode('learn')}
-                className={`cr-violet-btn w-full rounded-xl px-4 py-3 flex items-center justify-between text-left ${
-                  mode === 'learn' ? 'ring-2 ring-violet-300/60' : 'opacity-90'
-                }`}
-              >
-                <div className="flex items-center gap-2.5">
-                  <BookOpen className="w-5 h-5 text-white/95" />
-                  <span className="font-nunito font-extrabold text-base text-white">
-                    {t('Belajar', 'Learn')}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <div className="text-right leading-tight">
-                    <div className="font-nunito font-black text-lg text-white tabular-nums">
-                      {learnedCount}/{activeLines.length}
-                    </div>
-                    <div className="text-[10px] font-semibold text-violet-100/90">
-                      {t('dipelajari', 'learned')}
-                    </div>
-                  </div>
-                  <ChevronRight className="w-4 h-4 text-white/80" />
-                </div>
-              </button>
+          {/* TIER 3: Flat 2-Row Mode Rail (Primary Underline Tabs + Secondary Challenge Links) */}
+          <div className="border-t border-zinc-800/70 px-4 sm:px-5 pt-1.5">
+            {/* Row 1: Learn · Practice · Arena */}
+            <div className="flex items-center gap-4 sm:gap-5 border-b border-zinc-800/60">
+              {primaryModes.map((m) => {
+                const Icon = m.icon;
+                const active = mode === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => switchMode(m.id)}
+                    className={`relative py-2.5 font-nunito text-[13px] font-extrabold inline-flex items-center gap-1.5 transition ${
+                      active ? 'text-white' : 'text-zinc-500 hover:text-zinc-200'
+                    }`}
+                  >
+                    <Icon
+                      className={`w-3.5 h-3.5 shrink-0 ${
+                        active ? 'text-[#81b64c]' : 'text-zinc-500'
+                      }`}
+                    />
+                    <span>{m.label}</span>
+                    {m.meta && (
+                      <span
+                        className={`font-mono text-[11px] font-semibold tabular-nums ${
+                          active ? 'text-[#81b64c]' : 'text-zinc-600'
+                        }`}
+                      >
+                        {m.meta}
+                      </span>
+                    )}
+                    {active && (
+                      <span className="absolute inset-x-0 -bottom-[1px] h-[2px] bg-[#81b64c] rounded-full" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
 
-              {/* 5-Column Secondary Mode Tiles (All Unlocked!) */}
-              <div className="grid grid-cols-5 gap-1.5">
-                {secondaryModes.map((m) => {
-                  const Icon = m.icon;
-                  const active = mode === m.id;
-                  return (
+            {/* Row 2: Drill · Time · Puzzles */}
+            <div className="py-2.5 flex items-center gap-3.5 text-xs font-nunito font-bold">
+              {challengeModes.map((m, idx) => {
+                const Icon = m.icon;
+                const active = mode === m.id;
+                return (
+                  <React.Fragment key={m.id}>
+                    {idx > 0 && <span className="text-zinc-700 select-none">·</span>}
                     <button
-                      key={m.id}
                       type="button"
                       onClick={() => switchMode(m.id)}
-                      title={t(`Buka mode ${m.fullTitle}`, `Open ${m.fullTitle} mode`)}
-                      className={`min-h-[54px] rounded-xl py-2 px-0.5 sm:px-1 flex flex-col items-center justify-center gap-1 border transition ${
-                        active
-                          ? 'bg-[#26262d] border-violet-400 text-white'
-                          : 'bg-[#18181c] hover:bg-[#232329] border-zinc-800 text-zinc-200'
+                      className={`inline-flex items-center gap-1.5 transition ${
+                        active ? 'text-[#81b64c]' : 'text-zinc-500 hover:text-zinc-200'
                       }`}
                     >
-                      <Icon className={`w-4 h-4 ${m.iconColor}`} />
-                      <span className="font-nunito font-bold text-[10px] sm:text-[11px] leading-none truncate max-w-full">
-                        {m.label}
-                      </span>
-                      {m.id === 'practice' ? (
-                        <span className="font-nunito font-extrabold text-[11px] text-amber-400 leading-none">
-                          {m.subtext}
-                        </span>
-                      ) : m.id === 'arena' ? (
-                        <span className="font-mono font-bold text-[10px] text-teal-400 leading-none">
-                          {m.subtext}
-                        </span>
-                      ) : (
-                        <div className="flex items-center gap-0.5 mt-0.5">
-                          <span className={`w-1.5 h-1.5 rounded-full ${m.dotColor}`} />
-                        </div>
-                      )}
+                      <Icon className="w-3.5 h-3.5 shrink-0" />
+                      <span>{m.label}</span>
                     </button>
-                  );
-                })}
-              </div>
+                  </React.Fragment>
+                );
+              })}
             </div>
-          )}
+          </div>
 
-          {/* Bottom 44px Toolbar: [Gear] [Mode] [Petunjuk] ... [< | >] */}
-          <div className="flex items-center justify-between gap-2 pt-0.5">
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setShowSettingsModal(true)}
-                className="cr-soft-btn size-11 rounded-xl flex items-center justify-center"
-                title={t('Pengaturan', 'Settings')}
-                aria-label={t('Pengaturan papan dan latihan', 'Board and training settings')}
-              >
-                <Settings className="w-4.5 h-4.5" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setShowModeDock((v) => !v)}
-                className={`cr-soft-btn h-11 px-3.5 rounded-xl font-nunito font-bold text-sm flex items-center gap-2 ${
-                  showModeDock ? 'ring-1 ring-zinc-600 text-white' : ''
-                }`}
-              >
-                <Gamepad2 className="w-4 h-4" />
-                Mode
-              </button>
-
-              {mode === 'arena' ? (
-                <button
-                  type="button"
-                  onClick={startArenaGame}
-                  className="cr-soft-btn h-11 px-3.5 rounded-xl font-nunito font-bold text-sm flex items-center gap-1.5"
-                >
-                  <RotateCcw className="w-4 h-4" />
-                  {t('Ulangi', 'Reset')}
-                </button>
-              ) : wrongPending ? (
+          {/* TIER 4: Flat Ghost Footer Controls */}
+          <div className="border-t border-zinc-800/70 px-3 sm:px-3.5 py-2 flex items-center justify-between gap-2 bg-[#0f0f13]">
+            <div className="flex items-center gap-0.5">
+              {wrongPending ? (
                 <button
                   type="button"
                   onClick={handleUndoWrong}
-                  className="cr-soft-btn h-11 px-3.5 rounded-xl font-nunito font-bold text-sm flex items-center gap-1.5 text-white"
+                  className="h-9 px-2.5 rounded-lg text-xs font-nunito font-bold text-white hover:bg-zinc-800/60 inline-flex items-center gap-1.5 transition"
                 >
-                  <Undo2 className="w-4 h-4" />
+                  <Undo2 className="w-3.5 h-3.5" />
                   Undo
                 </button>
               ) : (
                 <button
                   type="button"
-                  onClick={handleHintOrSolve}
-                  disabled={!expectedMoveSquares}
-                  className="cr-soft-btn h-11 px-3.5 rounded-xl font-nunito font-bold text-sm disabled:opacity-40 flex items-center gap-1.5"
+                  onClick={
+                    playoutActive
+                      ? () => {
+                          setPlayoutCoachOn(true);
+                          playoutCoachOnRef.current = true;
+                          setPlayoutShowArrow(true);
+                          if (!playoutSuggestion && !playoutThinking) {
+                            requestPlayoutCoachSuggestion(fen);
+                          }
+                        }
+                      : handleHintOrSolve
+                  }
+                  disabled={!playoutActive && !expectedMoveSquares}
+                  className="h-9 px-2.5 rounded-lg text-xs font-nunito font-bold text-zinc-400 hover:text-white hover:bg-zinc-800/60 disabled:opacity-35 inline-flex items-center gap-1.5 transition"
                 >
-                  {hintLevel === 0 ? (
+                  {!playoutActive && hintLevel > 0 ? (
                     <>
-                      <Lightbulb className="w-4 h-4" />
-                      {t('Petunjuk', 'Hint')}
+                      <Wand2 className="w-3.5 h-3.5 text-[#81b64c]" />
+                      {t('Selesaikan', 'Solve')}
                     </>
                   ) : (
                     <>
-                      <Wand2 className="w-4 h-4 text-amber-400" />
-                      {t('Selesaikan', 'Solve')}
+                      <Lightbulb className="w-3.5 h-3.5" />
+                      {t('Petunjuk', 'Hint')}
                     </>
                   )}
                 </button>
               )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (mode === 'arena') startArenaGame();
+                  else if (mode === 'puzzles') startPuzzle(puzzleIdx);
+                  else startLine(lineIndex, mode);
+                }}
+                className="h-9 px-2.5 rounded-lg text-xs font-nunito font-bold text-zinc-400 hover:text-white hover:bg-zinc-800/60 inline-flex items-center gap-1.5 transition"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                {t('Ulangi', 'Reset')}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowSettingsModal(true)}
+                className="size-9 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/60 flex items-center justify-center transition"
+                title={t('Pengaturan', 'Settings')}
+                aria-label={t('Pengaturan papan dan latihan', 'Board and training settings')}
+              >
+                <Settings className="w-4 h-4" />
+              </button>
             </div>
 
-            {/* Connected Prev / Next Arrows */}
-            <div className="inline-flex h-11 rounded-xl overflow-hidden cr-soft-btn divide-x divide-zinc-800/80">
+            <div className="flex items-center gap-0.5">
               <button
                 type="button"
                 onClick={handlePrevMove}
@@ -2416,7 +2421,7 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
                     ? playoutHistory.length === 0 && !playoutMistakePending
                     : (ply === 0 && !wrongPending) || mode === 'arena' || mode === 'puzzles'
                 }
-                className="w-11 h-11 flex items-center justify-center hover:bg-[#26262b] disabled:opacity-35 transition"
+                className="size-9 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/60 disabled:opacity-30 flex items-center justify-center transition"
                 aria-label={t('Langkah sebelumnya', 'Previous move')}
               >
                 <ChevronLeft className="w-4.5 h-4.5" />
@@ -2429,14 +2434,14 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
                     ? !playoutCoachOn || !playoutSuggestion || Boolean(playoutMistakePending)
                     : mode !== 'learn' || !expectedMoveSquares
                 }
-                className="w-11 h-11 flex items-center justify-center hover:bg-[#26262b] disabled:opacity-35 transition"
+                className="size-9 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/60 disabled:opacity-30 flex items-center justify-center transition"
                 aria-label={t('Langkah berikutnya', 'Next move')}
               >
                 <ChevronRight className="w-4.5 h-4.5" />
               </button>
             </div>
           </div>
-        </div>
+        </aside>
       </div>
 
       {/* Depth Selector Modal ("Seberapa dalam kamu ingin belajar?") */}
