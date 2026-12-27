@@ -1,5 +1,5 @@
 import { Chess } from 'chess.js';
-import type { MoveAnnotation, OpeningLine } from '../types/chess';
+import type { AppLanguage, MoveAnnotation, OpeningLine } from '../types/chess';
 
 /**
  * Splits a multi-game PGN (such as a Lichess Study export) into individual PGN strings.
@@ -84,7 +84,12 @@ function tokenizeMoveText(body: string): ParsedToken[] {
  * Parses a PGN (including nested variations in parentheses and {comments})
  * into flat OpeningLine[] objects, all validated with chess.js.
  */
-export function parsePgnToLines(rawPgn: string, defaultNamePrefix = 'Variasi'): OpeningLine[] {
+export function parsePgnToLines(
+  rawPgn: string,
+  defaultNamePrefix?: string,
+  language: AppLanguage = 'en'
+): OpeningLine[] {
+  const prefix = defaultNamePrefix ?? (language === 'en' ? 'Variation' : 'Variasi');
   const games = splitMultiPgn(rawPgn);
   const allLines: OpeningLine[] = [];
   let lineCounter = 1;
@@ -94,7 +99,7 @@ export function parsePgnToLines(rawPgn: string, defaultNamePrefix = 'Variasi'): 
       extractHeader(gamePgn, 'ChapterName') ||
       extractHeader(gamePgn, 'Event') ||
       extractHeader(gamePgn, 'Opening') ||
-      `${defaultNamePrefix} ${lineCounter}`;
+      `${prefix} ${lineCounter}`;
     const eco = extractHeader(gamePgn, 'ECO');
     const fenHeader = extractHeader(gamePgn, 'FEN');
 
@@ -170,8 +175,8 @@ export function parsePgnToLines(rawPgn: string, defaultNamePrefix = 'Variasi'): 
           id: `custom-line-${lineCounter}`,
           name:
             expanded.length > 1
-              ? `${cleanChapter} (Varian ${vIdx + 1})`
-              : cleanChapter || `${defaultNamePrefix} #${lineCounter}`,
+              ? `${cleanChapter} (${language === 'en' ? 'Line' : 'Varian'} ${vIdx + 1})`
+              : cleanChapter || `${prefix} #${lineCounter}`,
           depth: lineCounter <= 10 ? 'essentials' : lineCounter <= 25 ? 'advanced' : 'full',
           eco,
           moves: validMoves,

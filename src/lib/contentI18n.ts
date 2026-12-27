@@ -5,7 +5,10 @@ import type {
   Course,
   EndgameChallenge,
   MiddlegameChallenge,
+  OpeningLine,
 } from '../types/chess';
+import { BUILTIN_LINE_EN } from './courseLinesBuiltinEn';
+import { COMMUNITY_LINE_EN } from './courseLinesCommunityEn';
 
 export interface CourseEn {
   title?: string;
@@ -2132,6 +2135,171 @@ function translateAuthor(author: string): string {
     .replace(/\bKamu\b/g, 'You');
 }
 
+function translateAutoMoveNoteToEn(note: string, localizedLineName: string): string {
+  // Exact templates from communityCourses.ts autoMoveNote()
+  if (note === 'Rokade pendek: amankan Raja dan aktifkan Benteng ke pusat.') {
+    return 'Castle kingside: shelter your King and activate your Rook toward the center.';
+  }
+  if (note === 'Rokade panjang: amankan Raja di sayap menteri sambil menekan lajur d.') {
+    return 'Castle queenside: shelter your King on the queenside while pressuring the d-file.';
+  }
+  if (note === 'Rokade pendek: amankan Raja di balik benteng pion dan hubungkan Benteng ke pusat.') {
+    return 'Castle kingside: tuck the King behind the pawns and bring the Rook into the center.';
+  }
+  if (note === 'Rokade panjang: amankan Raja di sayap menteri sekaligus aktifkan Benteng di lajur d.') {
+    return 'Castle queenside: shelter the King while activating the Rook on the d-file.';
+  }
+
+  let m: RegExpMatchArray | null;
+
+  m = note.match(/^Akhir variasi .+?\. Langkah (\S+) memberi skak telak untuk mengunci inisiatif!$/);
+  if (m) {
+    return `End of ${localizedLineName}. ${m[1]} delivers a decisive check to lock in the initiative!`;
+  }
+  m = note.match(/^Akhir variasi .+?\. Pertukaran (\S+) di (\S+) mengukuhkan keunggulan posisi\.$/);
+  if (m) {
+    return `End of ${localizedLineName}. Capturing ${m[1]} on ${m[2]} cements your positional advantage.`;
+  }
+  m = note.match(/^Akhir variasi .+?\. Perwira kini terkoordinasi penuh memasuki fase middlegame\.$/);
+  if (m) {
+    return `End of ${localizedLineName}. Your pieces are now fully coordinated heading into the middlegame.`;
+  }
+  m = note.match(/^Skak (\S+) merebut tempo dan mengganggu koordinasi lawan\.$/);
+  if (m) return `Check ${m[1]} wins tempo and disrupts your opponent’s coordination.`;
+
+  m = note.match(/^Makan di (\S+) \((\S+)\) untuk membuka garis atau merebut materi penting\.$/);
+  if (m) return `Capture on ${m[1]} (${m[2]}) to open lines or win key material.`;
+
+  m = note.match(/^Kuasai pusat papan dengan dorongan (\S+)\.$/);
+  if (m) return `Claim the center of the board with ${m[1]}.`;
+
+  m = note.match(/^Tantang pusat dari sayap dengan (\S+)\.$/);
+  if (m) return `Challenge the center from the flank with ${m[1]}.`;
+
+  m = note.match(/^Kembangkan Kuda ke (\S+) \((\S+)\) mengontrol petak kunci\.$/);
+  if (m) return `Develop the Knight to ${m[1]} (${m[2]}), controlling key squares.`;
+
+  m = note.match(/^Tempatkan Gajah aktif di diagonal (\S+) \((\S+)\)\.$/);
+  if (m) return `Place the Bishop actively along the ${m[1]} diagonal (${m[2]}).`;
+
+  m = note.match(/^Aktifkan Menteri ke (\S+) \((\S+)\) menambah tekanan langsung\.$/);
+  if (m) return `Activate the Queen to ${m[1]} (${m[2]}) to ramp up direct pressure.`;
+
+  m = note.match(/^Posisikan Benteng ke lajur aktif (\S+) \((\S+)\)\.$/);
+  if (m) return `Bring the Rook to the active ${m[1]} file (${m[2]}).`;
+
+  m = note.match(/^Lanjutkan rencana .+? dengan (\S+) \((\S+) ke (\S+)\)\.$/);
+  if (m) return `Continue the ${localizedLineName} plan with ${m[1]} (${m[2]} to ${m[3]}).`;
+
+  // Previously saved SF19/ECO generated Indonesian notes (if cached in localStorage)
+  m = note.match(/^Langkah tajam (\S+) memberi skak untuk merebut tempo dan mengganggu koordinasi lawan\.$/);
+  if (m) return `Sharp check ${m[1]} gains tempo and disrupts your opponent’s coordination.`;
+
+  m = note.match(/^Makan di (\S+) \((\S+)\) untuk membuka garis, menyingkirkan perwira aktif, atau menjaga ketegangan pusat\.$/);
+  if (m) return `Capture on ${m[1]} (${m[2]}) to open lines, trade active pieces, or keep central tension.`;
+
+  m = note.match(/^Dorongan pion pusat (\S+) untuk memperebutkan ruang utama dan membuka diagonal perwira\.$/);
+  if (m) return `Central pawn push ${m[1]} to claim key space and open piece diagonals.`;
+
+  m = note.match(/^Serangan sayap (\S+) untuk menantang struktur pusat lawan dari samping\.$/);
+  if (m) return `Flank strike ${m[1]} to challenge the opponent’s central pawn structure.`;
+
+  m = note.match(/^Persiapan fianchetto dengan (\S+) agar Gajah dapat menguasai diagonal panjang\.$/);
+  if (m) return `Prepare the fianchetto with ${m[1]} so the Bishop can dominate the long diagonal.`;
+
+  m = note.match(/^Kembangkan Kuda ke petak alami (\S+) \((\S+)\) untuk mengontrol petak-petak pusat\.$/);
+  if (m) return `Develop the Knight to its natural square ${m[1]} (${m[2]}) controlling central squares.`;
+
+  m = note.match(/^Tempatkan Gajah aktif di diagonal kunci (\S+) \((\S+)\) menekan posisi lawan\.$/);
+  if (m) return `Place the Bishop actively on the key diagonal ${m[1]} (${m[2]}) to pressure the opponent.`;
+
+  m = note.match(/^Aktifkan Benteng ke lajur pusat\/semi-terbuka (\S+) \((\S+)\)\.$/);
+  if (m) return `Activate the Rook to the central/half-open file on ${m[1]} (${m[2]}).`;
+
+  m = note.match(/^Lanjutkan teori .+? dengan (\S+) \((\S+) ke (\S+)\)\.$/);
+  if (m) return `Continue ${localizedLineName} theory with ${m[1]} (${m[2]} to ${m[3]}).`;
+
+  m = note.match(/^Posisi khas (.+?) \(([^)]+)\)\. (.*)$/);
+  if (m) {
+    const [, varName, eco, tail] = m;
+    const enTail = tail
+      .replace(/^Langkah (\S+) memberi skak dengan tempo! /, '$1 delivers check with tempo! ')
+      .replace(/^Pertukaran (\S+) di (\S+) membuka jalur strategis\. /, 'Capturing $1 on $2 opens key lines. ')
+      .replace(
+        'Gambit ini mengorbankan materi demi tempo serangan dan garis terbuka.',
+        'This gambit sacrifices material for attacking tempo and open lines.'
+      )
+      .replace(
+        'Pertukaran ini menyederhanakan pusat dan membentuk struktur pion yang jelas.',
+        'This exchange simplifies the center and clarifies the pawn structure.'
+      )
+      .replace(
+        'Struktur pion tertutup memberi keunggulan ruang sekaligus target serangan balik di dasar rantai pion.',
+        'The closed pawn structure grants space while creating counterplay targets at the base of the chain.'
+      )
+      .replace(
+        'Gajah fianchetto menguasai diagonal panjang sebagai senjata utama permainan tengah.',
+        'The fianchettoed Bishop controls the long diagonal as a key middlegame weapon.'
+      )
+      .replace(
+        'Semua perwira utama kini terkoordinasi memasuki fase permainan tengah.',
+        'Your core pieces are now coordinated heading into the middlegame.'
+      );
+    return `Typical ${varName.replace(/^Cabang SF19:/, 'SF19 Branch:').replace(/^Alternatif SF19:/, 'SF19 Alt:')} (${eco}). ${enTail}`;
+  }
+
+  return note;
+}
+
+export function localizeOpeningLine(line: OpeningLine, lang?: AppLanguage): OpeningLine {
+  if (lang !== 'en') return line;
+
+  const builtinEn = BUILTIN_LINE_EN[line.id];
+  const commEn = COMMUNITY_LINE_EN[line.id];
+  const lineEn = builtinEn ?? commEn;
+
+  const translatedName =
+    lineEn?.name ??
+    line.name
+      .replace(/^Cabang SF19:/, 'SF19 Branch:')
+      .replace(/^Alternatif SF19:/, 'SF19 Alt:');
+
+  let changed = translatedName !== line.name;
+
+  const translatedMoves = line.moves.map((mv, idx) => {
+    const overrideNote = lineEn?.notes?.[idx];
+    if (overrideNote !== undefined) {
+      if (overrideNote !== mv.note) changed = true;
+      return { ...mv, note: overrideNote };
+    }
+    if (mv.note) {
+      const autoEn = translateAutoMoveNoteToEn(mv.note, translatedName);
+      if (autoEn !== mv.note) {
+        changed = true;
+        return { ...mv, note: autoEn };
+      }
+    }
+    return mv;
+  });
+
+  let translatedPuzzle = line.puzzle;
+  if (line.puzzle && builtinEn?.puzzleExplanation) {
+    changed = true;
+    translatedPuzzle = {
+      ...line.puzzle,
+      explanation: builtinEn.puzzleExplanation,
+    };
+  }
+
+  if (!changed) return line;
+  return {
+    ...line,
+    name: translatedName,
+    moves: translatedMoves,
+    ...(translatedPuzzle ? { puzzle: translatedPuzzle } : {}),
+  };
+}
+
 export function localizeCourse<T extends Course>(course: T, lang?: AppLanguage): T {
   if (lang !== 'en') return course;
 
@@ -2139,7 +2307,7 @@ export function localizeCourse<T extends Course>(course: T, lang?: AppLanguage):
   const hasAuthor =
     'author' in course && typeof (course as { author?: unknown }).author === 'string';
 
-  if (!en && !hasAuthor) return course;
+  const localizedLines = course.lines.map((line) => localizeOpeningLine(line, lang));
 
   const localized: T = {
     ...course,
@@ -2151,6 +2319,7 @@ export function localizeCourse<T extends Course>(course: T, lang?: AppLanguage):
           keyIdeas: en.keyIdeas,
         }
       : {}),
+    lines: localizedLines,
   };
 
   if (hasAuthor) {

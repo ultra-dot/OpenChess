@@ -177,7 +177,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
   }, [courses, colorFilter, categoryFilter, searchQuery, searchMoves]);
 
   const handleTrainEcoOpening = (eco: EcoOpening, playAs: PieceColor) => {
-    const parsedLines = parsePgnToLines(eco.pgn, eco.name);
+    const parsedLines = parsePgnToLines(eco.pgn, eco.name, lang);
     if (parsedLines.length === 0) return;
     const baseSans = eco.pgn.replace(/\d+\.(\.\.)?/g, '').trim().split(/\s+/).filter(Boolean);
     const subVariations = ecoNormalized
@@ -190,7 +190,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
       .slice(0, 6);
 
     const extraLines = subVariations.flatMap((sv, idx) => {
-      const ls = parsePgnToLines(sv.pgn, sv.name);
+      const ls = parsePgnToLines(sv.pgn, sv.name, lang);
       return ls.map((l) => ({
         ...l,
         id: `eco-sub-${idx}`,

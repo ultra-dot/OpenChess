@@ -294,7 +294,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     a.download = `openchess-backup-${getTodayIso()}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    setBackupNotice('Backup JSON berhasil diunduh.');
+    setBackupNotice(t('Backup JSON berhasil diunduh.', 'JSON backup downloaded.'));
     window.setTimeout(() => setBackupNotice(null), 2600);
   };
 
@@ -307,12 +307,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         const parsed = JSON.parse(String(reader.result || '{}'));
         if (parsed.progress || parsed.settings) {
           onRestoreBackup({ progress: parsed.progress, settings: parsed.settings });
-          setBackupNotice('Backup berhasil dipulihkan.');
+          setBackupNotice(t('Backup berhasil dipulihkan.', 'Backup restored successfully.'));
         } else {
           setBackupNotice(t('File bukan backup OpenChess yang valid.', 'Invalid OpenChess backup file.'));
         }
       } catch {
-        setBackupNotice('Gagal membaca file JSON.');
+        setBackupNotice(t('Gagal membaca file JSON.', 'Failed to read JSON file.'));
       }
       window.setTimeout(() => setBackupNotice(null), 3000);
     };
@@ -326,7 +326,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       profile: prev.profile,
     }));
     setConfirmReset(false);
-    setBackupNotice('Seluruh progres latihan berhasil direset.');
+    setBackupNotice(t('Seluruh progres latihan berhasil direset.', 'All training progress has been reset.'));
     window.setTimeout(() => setBackupNotice(null), 3000);
   };
 
@@ -385,7 +385,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 type="button"
                 onClick={handleSaveUsername}
                 className="size-9 rounded-lg bg-violet-600 hover:bg-violet-500 text-white flex items-center justify-center shrink-0"
-                title="Simpan nama"
+                title={t('Simpan nama', 'Save name')}
               >
                 <Check className="w-4 h-4" />
               </button>
@@ -396,7 +396,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   setEditingName(false);
                 }}
                 className="size-9 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 flex items-center justify-center shrink-0"
-                title="Batal"
+                title={t('Batal', 'Cancel')}
               >
                 <X className="w-4 h-4" />
               </button>

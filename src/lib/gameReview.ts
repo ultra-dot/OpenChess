@@ -391,7 +391,7 @@ function buildMoveComment(
   punishmentNote: string | undefined,
   language: AppLanguage = 'en'
 ): string {
-  const evalStr = formatEvalScore(evalAfterCp, evalAfterMate);
+  const evalStr = formatEvalScore(evalAfterCp, evalAfterMate, language);
   if (language === 'en') {
     switch (cls) {
       case 'book':

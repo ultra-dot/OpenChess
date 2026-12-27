@@ -284,7 +284,7 @@ export const CourseCreatorView: React.FC<CourseCreatorViewProps> = ({
         ? [1800, 2000, 2200, 2500]
         : [1000, 1200, 1400, 1600, 1800, 2000];
 
-    fetchLichessExplorer(currentFen, { source: 'lichess', ratings }).then((data) => {
+    fetchLichessExplorer(currentFen, { source: 'lichess', ratings, language: lang }).then((data) => {
       if (!cancelled) {
         setCommonMoves(data?.moves ?? []);
         setCommonSourceLabel(data?.sourceLabel ?? (isEn ? 'Local ECO Book' : 'Buku ECO Lokal'));
@@ -293,7 +293,7 @@ export const CourseCreatorView: React.FC<CourseCreatorViewProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [currentFen, phase, commonMovesEnabled, ratingFilter, isEn]);
+  }, [currentFen, phase, commonMovesEnabled, ratingFilter, isEn, lang]);
 
   // Add or navigate to a move inside the branching Move Tree
   const applySanToTree = useCallback(
@@ -422,9 +422,9 @@ export const CourseCreatorView: React.FC<CourseCreatorViewProps> = ({
     try {
       let pgnSource = trimmed;
       if (/lichess\.org\/study\/[A-Za-z0-9]{8}/.test(trimmed) || /^[A-Za-z0-9]{8}$/.test(trimmed)) {
-        pgnSource = await fetchLichessStudyPgn(trimmed);
+        pgnSource = await fetchLichessStudyPgn(trimmed, lang);
       }
-      const parsed = parsePgnToLines(pgnSource, title.trim() || t('Variasi', 'Variation'));
+      const parsed = parsePgnToLines(pgnSource, title.trim() || t('Variasi', 'Variation'), lang);
       if (parsed.length === 0) {
         setErrorMsg(
           t(

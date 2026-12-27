@@ -285,14 +285,18 @@ export function App() {
 
   const expandedBuiltins = useMemo(
     () =>
-      expandCoursesWithEco(BUILTIN_COURSES, ecoOpenings).map((c) =>
+      expandCoursesWithEco(BUILTIN_COURSES, ecoOpenings, settings.language).map((c) =>
         localizeCourse(c, settings.language)
       ),
     [ecoOpenings, settings.language]
   );
 
   const expandedCommunityCourses = useMemo<CommunityCuratedCourse[]>(() => {
-    const expanded = expandCoursesWithEco(COMMUNITY_CURATED_COURSES, ecoOpenings);
+    const expanded = expandCoursesWithEco(
+      COMMUNITY_CURATED_COURSES,
+      ecoOpenings,
+      settings.language
+    );
     return expanded.map((c, idx) =>
       localizeCommunityCourse(
         {
@@ -401,8 +405,8 @@ export function App() {
     const base =
       match && match.lines.length >= activeCourse.lines.length
         ? match
-        : localizeCourse(activeCourse, settings.language);
-    return attachSavedSf19Lines(base);
+        : activeCourse;
+    return localizeCourse(attachSavedSf19Lines(base), settings.language);
   }, [activeCourse, allCourses, expandedCommunityCourses, progress.sf19ExpandedLines, settings.language]);
 
   const handleRestoreBackup = (data: { progress?: UserProgress; settings?: AppSettings }) => {

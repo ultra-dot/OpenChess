@@ -613,8 +613,8 @@ export const AnalysisView: React.FC<AnalysisViewProps> = ({
       }
       const list =
         importSource === 'chesscom'
-          ? await fetchChessComUserGames(clean, 15)
-          : await fetchLichessUserGames(clean, 15);
+          ? await fetchChessComUserGames(clean, 15, lang)
+          : await fetchLichessUserGames(clean, 15, lang);
       setFetchedGames(list);
       if (list.length === 0) {
         setImportError(

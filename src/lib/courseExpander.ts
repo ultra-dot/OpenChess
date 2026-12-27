@@ -1,5 +1,5 @@
 import { Chess } from 'chess.js';
-import type { Course, DepthLevel, EcoOpening, MoveAnnotation, OpeningLine } from '../types/chess';
+import type { AppLanguage, Course, DepthLevel, EcoOpening, MoveAnnotation, OpeningLine } from '../types/chess';
 import { evaluateFenAsync } from './engine';
 
 interface CourseEcoRule {
@@ -254,7 +254,7 @@ const COURSE_ECO_RULES: Record<string, CourseEcoRule> = {
   },
 };
 
-function generateSmartIndonesianNote(
+function generateSmartNote(
   san: string,
   from: string,
   to: string,
@@ -263,10 +263,30 @@ function generateSmartIndonesianNote(
   isCheck: boolean,
   isLastMove: boolean,
   variationName: string,
-  eco: string
+  eco: string,
+  lang: AppLanguage = 'en'
 ): string | undefined {
+  const isEn = lang === 'en';
   const lowerVar = variationName.toLowerCase();
   if (isLastMove) {
+    if (isEn) {
+      const contextHint = lowerVar.includes('gambit')
+        ? 'This gambit sacrifices material for attacking tempo and open lines.'
+        : lowerVar.includes('exchange')
+        ? 'This exchange simplifies the center and clarifies the pawn structure.'
+        : lowerVar.includes('advance')
+        ? 'The closed pawn structure grants space while creating counterplay targets at the base of the chain.'
+        : lowerVar.includes('fianchetto') || lowerVar.includes('dragon')
+        ? 'The fianchettoed Bishop controls the long diagonal as a key middlegame weapon.'
+        : 'Your core pieces are now coordinated heading into the middlegame.';
+      return `Typical ${variationName} (${eco}) position. ${
+        isCheck
+          ? `${san} delivers check with tempo! `
+          : captured
+          ? `Capturing ${san} on ${to} opens key lines. `
+          : ''
+      }${contextHint}`;
+    }
     const contextHint = lowerVar.includes('gambit')
       ? 'Gambit ini mengorbankan materi demi tempo serangan dan garis terbuka.'
       : lowerVar.includes('exchange')
@@ -284,29 +304,59 @@ function generateSmartIndonesianNote(
         : ''
     }${contextHint}`;
   }
-  if (san === 'O-O') return 'Rokade pendek: amankan Raja di balik benteng pion dan hubungkan Benteng ke pusat.';
-  if (san === 'O-O-O') return 'Rokade panjang: amankan Raja di sayap menteri sekaligus aktifkan Benteng di lajur d.';
-  if (isCheck) return `Langkah tajam ${san} memberi skak untuk merebut tempo dan mengganggu koordinasi lawan.`;
-  if (captured) return `Makan di ${to} (${san}) untuk membuka garis, menyingkirkan perwira aktif, atau menjaga ketegangan pusat.`;
+  if (san === 'O-O') {
+    return isEn
+      ? 'Castle kingside: tuck the King behind the pawns and bring the Rook into the center.'
+      : 'Rokade pendek: amankan Raja di balik benteng pion dan hubungkan Benteng ke pusat.';
+  }
+  if (san === 'O-O-O') {
+    return isEn
+      ? 'Castle queenside: shelter the King while activating the Rook on the d-file.'
+      : 'Rokade panjang: amankan Raja di sayap menteri sekaligus aktifkan Benteng di lajur d.';
+  }
+  if (isCheck) {
+    return isEn
+      ? `Sharp check ${san} gains tempo and disrupts your opponent’s coordination.`
+      : `Langkah tajam ${san} memberi skak untuk merebut tempo dan mengganggu koordinasi lawan.`;
+  }
+  if (captured) {
+    return isEn
+      ? `Capture on ${to} (${san}) to open lines, trade active pieces, or keep central tension.`
+      : `Makan di ${to} (${san}) untuk membuka garis, menyingkirkan perwira aktif, atau menjaga ketegangan pusat.`;
+  }
   if (piece === 'p' && (to === 'd4' || to === 'e4' || to === 'd5' || to === 'e5')) {
-    return `Dorongan pion pusat ${san} untuk memperebutkan ruang utama dan membuka diagonal perwira.`;
+    return isEn
+      ? `Central pawn push ${san} to claim key space and open piece diagonals.`
+      : `Dorongan pion pusat ${san} untuk memperebutkan ruang utama dan membuka diagonal perwira.`;
   }
   if (piece === 'p' && (to === 'c4' || to === 'c5' || to === 'f4' || to === 'f5')) {
-    return `Serangan sayap ${san} untuk menantang struktur pusat lawan dari samping.`;
+    return isEn
+      ? `Flank strike ${san} to challenge the opponent’s central pawn structure.`
+      : `Serangan sayap ${san} untuk menantang struktur pusat lawan dari samping.`;
   }
   if (piece === 'p' && (to === 'g3' || to === 'g6' || to === 'b3' || to === 'b6')) {
-    return `Persiapan fianchetto dengan ${san} agar Gajah dapat menguasai diagonal panjang.`;
+    return isEn
+      ? `Prepare the fianchetto with ${san} so the Bishop can dominate the long diagonal.`
+      : `Persiapan fianchetto dengan ${san} agar Gajah dapat menguasai diagonal panjang.`;
   }
   if (piece === 'n' && (to === 'f3' || to === 'c3' || to === 'f6' || to === 'c6')) {
-    return `Kembangkan Kuda ke petak alami ${to} (${san}) untuk mengontrol petak-petak pusat.`;
+    return isEn
+      ? `Develop the Knight to its natural square ${to} (${san}) controlling central squares.`
+      : `Kembangkan Kuda ke petak alami ${to} (${san}) untuk mengontrol petak-petak pusat.`;
   }
   if (piece === 'b' && (to === 'c4' || to === 'b5' || to === 'f4' || to === 'c5' || to === 'b4' || to === 'g7' || to === 'g2' || to === 'b7' || to === 'b2')) {
-    return `Tempatkan Gajah aktif di diagonal kunci ${to} (${san}) menekan posisi lawan.`;
+    return isEn
+      ? `Place the Bishop actively on the key diagonal ${to} (${san}) to pressure the opponent.`
+      : `Tempatkan Gajah aktif di diagonal kunci ${to} (${san}) menekan posisi lawan.`;
   }
   if (piece === 'r' && (to === 'e1' || to === 'd1' || to === 'c1' || to === 'e8' || to === 'd8' || to === 'c8')) {
-    return `Aktifkan Benteng ke lajur pusat/semi-terbuka ${to} (${san}).`;
+    return isEn
+      ? `Activate the Rook to the central/half-open file on ${to} (${san}).`
+      : `Aktifkan Benteng ke lajur pusat/semi-terbuka ${to} (${san}).`;
   }
-  return `Lanjutkan teori ${variationName} dengan ${san} (${from} ke ${to}).`;
+  return isEn
+    ? `Continue ${variationName} theory with ${san} (${from} to ${to}).`
+    : `Lanjutkan teori ${variationName} dengan ${san} (${from} ke ${to}).`;
 }
 
 /**
@@ -315,7 +365,8 @@ function generateSmartIndonesianNote(
  */
 export function expandCoursesWithEco(
   baseCourses: Course[],
-  ecoOpenings: EcoOpening[]
+  ecoOpenings: EcoOpening[],
+  lang: AppLanguage = 'en'
 ): Course[] {
   if (ecoOpenings.length === 0) return baseCourses;
 
@@ -401,7 +452,7 @@ export function expandCoursesWithEco(
             san: mv.san,
             note:
               isUserTurn || isLast
-                ? generateSmartIndonesianNote(
+                ? generateSmartNote(
                     mv.san,
                     mv.from,
                     mv.to,
@@ -410,7 +461,8 @@ export function expandCoursesWithEco(
                     ch.inCheck(),
                     isLast,
                     shortVar,
-                    item.eco.eco
+                    item.eco.eco,
+                    lang
                   )
                 : undefined,
           });
@@ -452,8 +504,10 @@ export function expandCoursesWithEco(
  */
 export async function expandCourseWithStockfish(
   course: Course,
-  onProgress?: (msg: string) => void
+  onProgress?: (msg: string) => void,
+  lang: AppLanguage = 'en'
 ): Promise<OpeningLine[]> {
+  const isEn = lang === 'en';
   const baseLine = course.lines[0];
   if (!baseLine || baseLine.moves.length === 0) return [];
 
@@ -474,7 +528,7 @@ export async function expandCourseWithStockfish(
   const startChess = new Chess(baseChess.fen());
   const startSans = [...baseSans];
   if (startChess.turn() === course.color && !startChess.isGameOver()) {
-    onProgress?.('Mencari langkah utama kamu (SF19)...');
+    onProgress?.(isEn ? 'Finding your main move (SF19)...' : 'Mencari langkah utama kamu (SF19)...');
     const bestOwn = await evaluateFenAsync(startChess.fen(), { depth: 12, multiPv: 1, timeMs: 450 });
     const uci = bestOwn[0]?.pv[0];
     if (uci && uci.length >= 4) {
@@ -491,7 +545,11 @@ export async function expandCourseWithStockfish(
     }
   }
 
-  onProgress?.('Mencari 4 balasan lawan paling populer (SF19)...');
+  onProgress?.(
+    isEn
+      ? 'Finding top 4 opponent replies (SF19)...'
+      : 'Mencari 4 balasan lawan paling populer (SF19)...'
+  );
   const oppLines = await evaluateFenAsync(startChess.fen(), {
     depth: 11,
     multiPv: 4,
@@ -521,7 +579,11 @@ export async function expandCourseWithStockfish(
       continue;
     }
 
-    onProgress?.(`Membangun cabang ${i + 1}/${oppCandidates.length} (vs ${oppSan})...`);
+    onProgress?.(
+      isEn
+        ? `Building branch ${i + 1}/${oppCandidates.length} (vs ${oppSan})...`
+        : `Membangun cabang ${i + 1}/${oppCandidates.length} (vs ${oppSan})...`
+    );
 
     // Get top 2 repertoire continuations + follow-up PV (up to 5 plies) from Stockfish 19
     const replyPvs = await evaluateFenAsync(branchChess.fen(), {
@@ -565,8 +627,8 @@ export async function expandCourseWithStockfish(
       const replySan = fullSans[branchSans.length] ?? '';
       const lineTitle =
         r === 0
-          ? `Cabang SF19: vs ${moveNum}${startChess.turn() === 'b' ? '...' : '.'}${oppSan} → ${replySan}`
-          : `Alternatif SF19: vs ${moveNum}${startChess.turn() === 'b' ? '...' : '.'}${oppSan} → ${replySan}`;
+          ? `${isEn ? 'SF19 Branch' : 'Cabang SF19'}: vs ${moveNum}${startChess.turn() === 'b' ? '...' : '.'}${oppSan} → ${replySan}`
+          : `${isEn ? 'SF19 Alt' : 'Alternatif SF19'}: vs ${moveNum}${startChess.turn() === 'b' ? '...' : '.'}${oppSan} → ${replySan}`;
 
       for (let p = 0; p < fullSans.length; p++) {
         const mv = replay.move(fullSans[p]);
@@ -582,7 +644,7 @@ export async function expandCourseWithStockfish(
             p < baseLine.moves.length && baseLine.moves[p]?.note
               ? baseLine.moves[p].note
               : isUserTurn || isLast
-              ? generateSmartIndonesianNote(
+              ? generateSmartNote(
                   mv.san,
                   mv.from,
                   mv.to,
@@ -591,7 +653,8 @@ export async function expandCourseWithStockfish(
                   replay.inCheck(),
                   isLast,
                   lineTitle,
-                  course.eco
+                  course.eco,
+                  lang
                 )
               : undefined,
         });

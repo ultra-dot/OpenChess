@@ -228,7 +228,11 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
     setExpandingSf19(true);
     setExpandStatus(t('Menyiapkan Stockfish 19...', 'Preparing Stockfish 19...'));
     try {
-      const extra = await expandCourseWithStockfish(course, (msg) => setExpandStatus(msg));
+      const extra = await expandCourseWithStockfish(
+        course,
+        (msg) => setExpandStatus(msg),
+        lang
+      );
       if (extra.length > 0) {
         onUpdateCourse({
           ...course,

@@ -15,7 +15,13 @@ export default defineConfig({
             if (id.includes('lucide-react')) return 'vendor-icons';
             return 'vendor-react';
           }
-          if (id.includes('src/lib/contentI18n')) return 'data-i18n';
+          if (
+            id.includes('src/lib/contentI18n') ||
+            id.includes('src/lib/courseLinesBuiltinEn') ||
+            id.includes('src/lib/courseLinesCommunityEn')
+          ) {
+            return 'data-i18n';
+          }
           if (id.includes('src/data/books')) return 'data-books';
           if (id.includes('src/data/communityCourses')) return 'data-community';
         },

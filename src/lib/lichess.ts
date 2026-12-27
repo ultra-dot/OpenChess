@@ -1,8 +1,8 @@
-import type { LichessExplorerResponse } from '../types/chess';
+import type { AppLanguage, LichessExplorerResponse } from '../types/chess';
 import { lookupLocalEcoBook } from './localBook';
 
 export interface ExplorerResult extends LichessExplorerResponse {
-  sourceLabel: 'Lichess Live' | 'Buku ECO Lokal (3.865 Pembukaan)';
+  sourceLabel: string;
 }
 
 const explorerCache = new Map<string, ExplorerResult>();
@@ -19,8 +19,10 @@ export async function fetchLichessExplorer(
     ratings?: number[];
     speeds?: string[];
     token?: string;
+    language?: AppLanguage;
   }
 ): Promise<ExplorerResult | null> {
+  const lang = options?.language ?? 'en';
   const source = options?.source ?? 'lichess';
   const ratings = options?.ratings ?? [1000, 1200, 1400, 1600, 1800, 2000];
   const speeds = options?.speeds ?? ['blitz', 'rapid', 'classical'];
@@ -34,7 +36,7 @@ export async function fetchLichessExplorer(
     }
   }
 
-  const cacheKey = `${token ? 'live' : 'local'}|${source}|${fen}|${ratings.join(',')}`;
+  const cacheKey = `${lang}|${token ? 'live' : 'local'}|${source}|${fen}|${ratings.join(',')}`;
   if (explorerCache.has(cacheKey)) {
     return explorerCache.get(cacheKey)!;
   }
@@ -74,7 +76,8 @@ export async function fetchLichessExplorer(
   if (!local) return null;
   const fallbackResult: ExplorerResult = {
     ...local,
-    sourceLabel: 'Buku ECO Lokal (3.865 Pembukaan)',
+    sourceLabel:
+      lang === 'en' ? 'Local ECO Book (3,865 Openings)' : 'Buku ECO Lokal (3.865 Pembukaan)',
   };
   explorerCache.set(cacheKey, fallbackResult);
   return fallbackResult;
@@ -134,17 +137,29 @@ export async function pickHumanArenaMove(
  * Import a public Lichess Study as PGN.
  * Accepts full URLs like https://lichess.org/study/AbCdEfGh or raw 8-char study ID.
  */
-export async function fetchLichessStudyPgn(studyUrlOrId: string): Promise<string> {
+export async function fetchLichessStudyPgn(
+  studyUrlOrId: string,
+  language: AppLanguage = 'en'
+): Promise<string> {
+  const isEn = language === 'en';
   const match = studyUrlOrId.trim().match(/(?:lichess\.org\/study\/)?([A-Za-z0-9]{8})/);
   if (!match) {
-    throw new Error('Link atau ID Lichess Study tidak valid. Contoh: https://lichess.org/study/AbCdEfGh');
+    throw new Error(
+      isEn
+        ? 'Invalid Lichess Study link or ID. Example: https://lichess.org/study/AbCdEfGh'
+        : 'Link atau ID Lichess Study tidak valid. Contoh: https://lichess.org/study/AbCdEfGh'
+    );
   }
   const studyId = match[1];
   const res = await fetch(`https://lichess.org/api/study/${studyId}.pgn?comments=true&variations=true`, {
     headers: { Accept: 'application/x-chess-pgn' },
   });
   if (!res.ok) {
-    throw new Error(`Gagal memuat Lichess Study (${res.status}). Pastikan study bersifat publik.`);
+    throw new Error(
+      isEn
+        ? `Failed to load Lichess Study (${res.status}). Make sure the study is public.`
+        : `Gagal memuat Lichess Study (${res.status}). Pastikan study bersifat publik.`
+    );
   }
   return await res.text();
 }
@@ -172,10 +187,16 @@ export interface ImportedUserGame {
  */
 export async function fetchLichessUserGames(
   username: string,
-  maxGames = 15
+  maxGames = 15,
+  language: AppLanguage = 'en'
 ): Promise<ImportedUserGame[]> {
+  const isEn = language === 'en';
   const cleanUser = username.trim();
-  if (!cleanUser) throw new Error('Masukkan username Lichess terlebih dahulu.');
+  if (!cleanUser) {
+    throw new Error(
+      isEn ? 'Enter a Lichess username first.' : 'Masukkan username Lichess terlebih dahulu.'
+    );
+  }
 
   const url = `https://lichess.org/api/games/user/${encodeURIComponent(
     cleanUser
@@ -185,10 +206,18 @@ export async function fetchLichessUserGames(
     headers: { Accept: 'application/x-ndjson' },
   });
   if (res.status === 404) {
-    throw new Error(`Username Lichess "${cleanUser}" tidak ditemukan.`);
+    throw new Error(
+      isEn
+        ? `Lichess username "${cleanUser}" was not found.`
+        : `Username Lichess "${cleanUser}" tidak ditemukan.`
+    );
   }
   if (!res.ok) {
-    throw new Error(`Gagal mengambil game dari Lichess (HTTP ${res.status}).`);
+    throw new Error(
+      isEn
+        ? `Failed to fetch games from Lichess (HTTP ${res.status}).`
+        : `Gagal mengambil game dari Lichess (HTTP ${res.status}).`
+    );
   }
 
   const text = await res.text();
@@ -198,8 +227,8 @@ export async function fetchLichessUserGames(
   for (const line of lines) {
     try {
       const g = JSON.parse(line);
-      const whiteName = g.players?.white?.user?.name || 'Anonim';
-      const blackName = g.players?.black?.user?.name || 'Anonim';
+      const whiteName = g.players?.white?.user?.name || (isEn ? 'Anonymous' : 'Anonim');
+      const blackName = g.players?.black?.user?.name || (isEn ? 'Anonymous' : 'Anonim');
       const userColor: 'w' | 'b' =
         whiteName.toLowerCase() === cleanUser.toLowerCase() ? 'w' : 'b';
       const winner = g.winner;
@@ -222,11 +251,11 @@ export async function fetchLichessUserGames(
         timeClass: g.speed,
         userColor,
         result,
-        openingName: g.opening?.name || 'Pembukaan Tidak Dikenal',
+        openingName: g.opening?.name || (isEn ? 'Unknown Opening' : 'Pembukaan Tidak Dikenal'),
         eco: g.opening?.eco,
         pgn: g.pgn || '',
         movesSan,
-        date: g.createdAt ? new Date(g.createdAt).toLocaleDateString('id-ID') : '',
+        date: g.createdAt ? new Date(g.createdAt).toLocaleDateString(isEn ? 'en-US' : 'id-ID') : '',
         url: `https://lichess.org/${g.id}`,
       });
     } catch {
@@ -242,19 +271,33 @@ export async function fetchLichessUserGames(
  */
 export async function fetchChessComUserGames(
   username: string,
-  maxGames = 15
+  maxGames = 15,
+  language: AppLanguage = 'en'
 ): Promise<ImportedUserGame[]> {
+  const isEn = language === 'en';
   const cleanUser = username.trim().toLowerCase();
-  if (!cleanUser) throw new Error('Masukkan username Chess.com terlebih dahulu.');
+  if (!cleanUser) {
+    throw new Error(
+      isEn ? 'Enter a Chess.com username first.' : 'Masukkan username Chess.com terlebih dahulu.'
+    );
+  }
 
   const archivesRes = await fetch(
     `https://api.chess.com/pub/player/${encodeURIComponent(cleanUser)}/games/archives`
   );
   if (archivesRes.status === 404) {
-    throw new Error(`Username Chess.com "${username}" tidak ditemukan.`);
+    throw new Error(
+      isEn
+        ? `Chess.com username "${username}" was not found.`
+        : `Username Chess.com "${username}" tidak ditemukan.`
+    );
   }
   if (!archivesRes.ok) {
-    throw new Error(`Gagal mengakses API Chess.com (HTTP ${archivesRes.status}).`);
+    throw new Error(
+      isEn
+        ? `Failed to reach Chess.com API (HTTP ${archivesRes.status}).`
+        : `Gagal mengakses API Chess.com (HTTP ${archivesRes.status}).`
+    );
   }
 
   const archivesData = (await archivesRes.json()) as { archives?: string[] };
@@ -290,8 +333,8 @@ export async function fetchChessComUserGames(
     const g = rawGames[i];
     if (!g.pgn) continue;
 
-    const whiteName = g.white?.username || 'Putih';
-    const blackName = g.black?.username || 'Hitam';
+    const whiteName = g.white?.username || (isEn ? 'White' : 'Putih');
+    const blackName = g.black?.username || (isEn ? 'Black' : 'Hitam');
     const userColor: 'w' | 'b' =
       whiteName.toLowerCase() === cleanUser ? 'w' : 'b';
     const myRes = userColor === 'w' ? g.white?.result : g.black?.result;
@@ -317,6 +360,8 @@ export async function fetchChessComUserGames(
     const ecoMatch = g.pgn.match(/\[ECO "([^"]+)"\]/);
     const openingName = ecoUrlMatch
       ? ecoUrlMatch[1].replace(/-/g, ' ').replace(/\d+\.\.\..*$/, '').trim()
+      : isEn
+      ? 'Chess.com Opening'
       : 'Pembukaan Chess.com';
 
     results.push({
@@ -333,7 +378,7 @@ export async function fetchChessComUserGames(
       eco: ecoMatch?.[1],
       pgn: g.pgn,
       movesSan,
-      date: g.end_time ? new Date(g.end_time * 1000).toLocaleDateString('id-ID') : '',
+      date: g.end_time ? new Date(g.end_time * 1000).toLocaleDateString(isEn ? 'en-US' : 'id-ID') : '',
       url: g.url,
     });
   }
@@ -368,7 +413,7 @@ export async function fetchChessComPlayerStats(
   forceRefresh = false
 ): Promise<ChessComPlayerStats | null> {
   const cleanUser = username.trim().toLowerCase();
-  if (!cleanUser || cleanUser === 'pemain') return null;
+  if (!cleanUser || cleanUser === 'pemain' || cleanUser === 'player') return null;
 
   if (!forceRefresh && chessComStatsCache.has(cleanUser)) {
     return chessComStatsCache.get(cleanUser)!;

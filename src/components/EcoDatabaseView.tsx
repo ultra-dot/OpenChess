@@ -398,7 +398,7 @@ export const EcoDatabaseView: React.FC<EcoDatabaseViewProps> = ({
     const eco = item.rawEco;
     if (!eco) return;
 
-    const baseLines = parsePgnToLines(eco.pgn, eco.name);
+    const baseLines = parsePgnToLines(eco.pgn, eco.name, lang);
     if (baseLines.length === 0) return;
 
     const baseSans = item.sans;
@@ -411,7 +411,7 @@ export const EcoDatabaseView: React.FC<EcoDatabaseViewProps> = ({
       .slice(0, 79);
 
     const extra = subMatches.flatMap((sv, idx) => {
-      const ls = parsePgnToLines(sv.pgn, sv.name);
+      const ls = parsePgnToLines(sv.pgn, sv.name, lang);
       return ls.map((l) => ({
         ...l,
         id: `eco-var-${idx}`,

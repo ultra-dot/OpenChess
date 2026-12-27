@@ -97,8 +97,8 @@ export const OpeningReviewView: React.FC<OpeningReviewViewProps> = ({
       }
       const list =
         targetPlatform === 'chesscom'
-          ? await fetchChessComUserGames(clean, 15)
-          : await fetchLichessUserGames(clean, 15);
+          ? await fetchChessComUserGames(clean, 15, lang)
+          : await fetchLichessUserGames(clean, 15, lang);
       setGames(list);
       if (list.length === 0) {
         setError(t('Tidak ditemukan pertandingan terbaru pada akun ini.', 'No recent games found for this account.'));

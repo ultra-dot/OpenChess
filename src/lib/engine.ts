@@ -1,5 +1,5 @@
 import { Chess } from 'chess.js';
-import type { EngineFlavor, EngineLine } from '../types/chess';
+import type { AppLanguage, EngineFlavor, EngineLine } from '../types/chess';
 
 function resolveStockfishFullWorkerUrl(): string {
   const configured = (import.meta.env.VITE_STOCKFISH_FULL_URL as string | undefined)?.trim();
@@ -546,9 +546,9 @@ export function streamStockfishAnalysis(
   return handle.cancel;
 }
 
-export function formatEvalScore(scoreCp: number, mate?: number): string {
+export function formatEvalScore(scoreCp: number, mate?: number, lang: AppLanguage = 'en'): string {
   if (mate !== undefined) {
-    if (mate === 0) return 'Skakmat';
+    if (mate === 0) return lang === 'id' ? 'Skakmat' : 'Mate';
     return `${mate > 0 ? '+' : '-'}M${Math.abs(mate)}`;
   }
   const pawns = scoreCp / 100;
