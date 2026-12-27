@@ -41,6 +41,12 @@ import { playChessSound, playSoundForMove } from '../lib/sound';
 import { lineKey } from '../lib/storage';
 import { translateColor } from '../lib/i18n';
 import { getTrackByCourseId } from '../data/openingMiddlegames';
+import {
+  buildPlayoutMistakeMessage,
+  explainRecommendedMove,
+  extractSanFromUci,
+  type SuggestedMoveCoach,
+} from '../lib/middlegameCoach';
 
 interface CourseTrainerProps {
   course: Course;
@@ -200,10 +206,26 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
 
   // Seamless Middlegame Playout from the exact end position of a completed opening line
   const [playoutActive, setPlayoutActive] = useState(false);
+  const [playoutCoachOn, setPlayoutCoachOn] = useState(true);
+  const [playoutShowArrow, setPlayoutShowArrow] = useState(true);
   const [playoutThinking, setPlayoutThinking] = useState(false);
+  const [playoutEvaluating, setPlayoutEvaluating] = useState(false);
   const [playoutElo, setPlayoutElo] = useState<number>(900);
   const [playoutGameOver, setPlayoutGameOver] = useState<string | null>(null);
+  const [playoutSuggestion, setPlayoutSuggestion] = useState<SuggestedMoveCoach | null>(null);
+  const [playoutHistory, setPlayoutHistory] = useState<
+    Array<{ fen: string; lastMove: { from: string; to: string } | null }>
+  >([]);
+  const [playoutMistakePending, setPlayoutMistakePending] = useState<{
+    prevFen: string;
+    prevLastMove: { from: string; to: string } | null;
+    afterFen: string;
+    afterLastMove: { from: string; to: string };
+    playedSan: string;
+  } | null>(null);
   const hasConnectedTrack = useMemo(() => Boolean(getTrackByCourseId(course.id)), [course.id]);
+  const playoutCoachOnRef = useRef(playoutCoachOn);
+  playoutCoachOnRef.current = playoutCoachOn;
 
   const [evalCp, setEvalCp] = useState(0);
   const [evalMate, setEvalMate] = useState<number | undefined>(undefined);
@@ -221,7 +243,7 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
 
   useEffect(() => {
     let cancelled = false;
-    if (!settings.showEvalBar || arenaThinking || playoutThinking || expandingSf19) return;
+    if (!settings.showEvalBar || arenaThinking || playoutActive || expandingSf19) return;
     evaluateFenAsync(fen, { depth: 10, multiPv: 1, timeMs: 300 }).then((lines) => {
       if (!cancelled && lines[0]) {
         setEvalCp(lines[0].scoreCp);
@@ -231,7 +253,7 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [fen, settings.showEvalBar, arenaThinking, playoutThinking, expandingSf19]);
+  }, [fen, settings.showEvalBar, arenaThinking, playoutActive, expandingSf19]);
 
   const handleExpandWithStockfish = async () => {
     if (!onUpdateCourse || expandingSf19) return;
@@ -302,7 +324,11 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
       setLineComplete(false);
       setPlayoutActive(false);
       setPlayoutThinking(false);
+      setPlayoutEvaluating(false);
       setPlayoutGameOver(null);
+      setPlayoutSuggestion(null);
+      setPlayoutHistory([]);
+      setPlayoutMistakePending(null);
 
       let startPly = 0;
       if (settings.skipSharedStart && targetMode === 'learn' && targetLineIdx > 0) {
@@ -403,7 +429,11 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
       setLineComplete(false);
       setPlayoutActive(false);
       setPlayoutThinking(false);
+      setPlayoutEvaluating(false);
       setPlayoutGameOver(null);
+      setPlayoutSuggestion(null);
+      setPlayoutHistory([]);
+      setPlayoutMistakePending(null);
 
       const ch = new Chess();
       let last: { from: string; to: string } | null = null;
@@ -506,7 +536,11 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
       setTrialOver(false);
       setPlayoutActive(false);
       setPlayoutThinking(false);
+      setPlayoutEvaluating(false);
       setPlayoutGameOver(null);
+      setPlayoutSuggestion(null);
+      setPlayoutHistory([]);
+      setPlayoutMistakePending(null);
 
       if (nextMode === 'learn') {
         startLine(lineIndex, 'learn');
@@ -616,10 +650,41 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
     }
   };
 
+  const requestPlayoutCoachSuggestion = useCallback(
+    (targetFen: string, oppReplySan?: string) => {
+      const mySession = arenaSessionRef.current;
+      setPlayoutSuggestion(null);
+      evaluateFenAsync(targetFen, { depth: 11, multiPv: 1, timeMs: 360 }).then((lines) => {
+        if (arenaSessionRef.current !== mySession) return;
+        const best = lines[0];
+        if (!best) return;
+        setEvalCp(best.scoreCp);
+        setEvalMate(best.mate);
+        const explained = explainRecommendedMove(targetFen, best.pv[0], lang);
+        if (!explained) return;
+        setPlayoutSuggestion({
+          ...explained,
+          evalCp: best.scoreCp,
+        });
+        if (playoutCoachOnRef.current) {
+          const prefix = oppReplySan
+            ? t(`Lawan membalas ${oppReplySan}. `, `Opponent replied ${oppReplySan}. `)
+            : '';
+          setFeedback({
+            type: 'neutral',
+            text: `${prefix}${explained.reason}`,
+          });
+        }
+      });
+    },
+    [lang, t]
+  );
+
   const triggerPlayoutEngineReply = useCallback(
     (targetFen: string, targetElo: number) => {
       const mySession = arenaSessionRef.current;
       setPlayoutThinking(true);
+      setPlayoutSuggestion(null);
       setFeedback({
         type: 'neutral',
         text: t(
@@ -656,12 +721,14 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
         setPlayoutThinking(false);
         if (reply) {
           playSoundForMove(ch, reply, settings.soundEnabled);
-          setFen(ch.fen());
+          const nextFen = ch.fen();
+          setFen(nextFen);
           setLastMove({ from: reply.from, to: reply.to });
+          setBoardBadge(null);
           if (ch.isCheckmate()) {
             const msg = t(
-              'Skakmat! Stockfish memenangkan permainan ini.',
-              'Checkmate! Stockfish won this playout.'
+              'Skakmat! Stockfish memenangkan permainan ini. Kamu bisa klik Mundur untuk mencoba jalur lain.',
+              'Checkmate! Stockfish won this playout. You can Step Back to try another line.'
             );
             setPlayoutGameOver(msg);
             setFeedback({ type: 'wrong', text: msg });
@@ -669,6 +736,15 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
             const msg = t('Permainan berakhir seri.', 'The playout ended in a draw.');
             setPlayoutGameOver(msg);
             setFeedback({ type: 'neutral', text: msg });
+          } else if (playoutCoachOnRef.current) {
+            setFeedback({
+              type: 'neutral',
+              text: t(
+                `Lawan membalas ${reply.san}. Coach sedang menyiapkan rencana berikutnya...`,
+                `Opponent replied ${reply.san}. Coach is preparing your next plan...`
+              ),
+            });
+            requestPlayoutCoachSuggestion(nextFen, reply.san);
           } else {
             setFeedback({
               type: 'neutral',
@@ -677,18 +753,80 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
                 `Stockfish replied ${reply.san}. Continue your middlegame plan!`
               ),
             });
+            if (settings.showEvalBar) {
+              evaluateFenAsync(nextFen, { depth: 10, multiPv: 1, timeMs: 280 }).then((el) => {
+                if (arenaSessionRef.current === mySession && el[0]) {
+                  setEvalCp(el[0].scoreCp);
+                  setEvalMate(el[0].mate);
+                }
+              });
+            }
           }
         }
       });
     },
-    [settings.soundEnabled, t]
+    [settings.soundEnabled, settings.showEvalBar, t, requestPlayoutCoachSuggestion]
   );
+
+  const handlePlayoutStepBack = useCallback(() => {
+    clearPendingTimer();
+    setPlayoutThinking(false);
+    setPlayoutEvaluating(false);
+    setPlayoutGameOver(null);
+    setBoardBadge(null);
+
+    if (playoutMistakePending) {
+      const { prevFen, prevLastMove } = playoutMistakePending;
+      setPlayoutMistakePending(null);
+      setFen(prevFen);
+      setLastMove(prevLastMove);
+      if (playoutCoachOnRef.current) {
+        requestPlayoutCoachSuggestion(prevFen);
+      } else {
+        setFeedback({
+          type: 'neutral',
+          text: t('Langkah dibatalkan. Coba langkah lain!', 'Move undone. Try another move!'),
+        });
+      }
+      return;
+    }
+
+    if (playoutHistory.length === 0) return;
+    const prev = playoutHistory[playoutHistory.length - 1];
+    setPlayoutHistory((h) => h.slice(0, -1));
+    setFen(prev.fen);
+    setLastMove(prev.lastMove);
+    if (playoutCoachOnRef.current) {
+      setFeedback({
+        type: 'neutral',
+        text: t('Mundur 1 giliran. Coach menyiapkan saran...', 'Stepped back 1 turn. Coach is analyzing...'),
+      });
+      requestPlayoutCoachSuggestion(prev.fen);
+    } else {
+      setFeedback({
+        type: 'neutral',
+        text: t('Mundur 1 giliran. Silakan pilih langkah lain!', 'Stepped back 1 turn. Choose another move!'),
+      });
+    }
+  }, [playoutMistakePending, playoutHistory, t, requestPlayoutCoachSuggestion]);
+
+  const handleContinueAfterMistake = useCallback(() => {
+    if (!playoutMistakePending) return;
+    const { prevFen, prevLastMove, afterFen } = playoutMistakePending;
+    setPlayoutMistakePending(null);
+    setBoardBadge(null);
+    setPlayoutHistory((h) => [...h, { fen: prevFen, lastMove: prevLastMove }]);
+    triggerPlayoutEngineReply(afterFen, playoutElo);
+  }, [playoutMistakePending, playoutElo, triggerPlayoutEngineReply]);
 
   const startMiddlegamePlayout = useCallback(() => {
     clearPendingTimer();
     const ch = new Chess(fen);
     setPlayoutActive(true);
     setPlayoutGameOver(null);
+    setPlayoutMistakePending(null);
+    setPlayoutSuggestion(null);
+    setPlayoutHistory([]);
     setLineComplete(false);
     setBoardBadge(null);
     setWrongPending(null);
@@ -703,6 +841,15 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
 
     if (ch.turn() !== course.color) {
       triggerPlayoutEngineReply(fen, playoutElo);
+    } else if (playoutCoachOnRef.current) {
+      setFeedback({
+        type: 'neutral',
+        text: t(
+          `Middlegame Dipandu dari ${currentLine.name} — Coach sedang menyiapkan rencana terbaik...`,
+          `Guided Middlegame from ${currentLine.name} — Coach is preparing your best plan...`
+        ),
+      });
+      requestPlayoutCoachSuggestion(fen);
     } else {
       setFeedback({
         type: 'neutral',
@@ -712,21 +859,36 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
         ),
       });
     }
-  }, [fen, course.color, playoutElo, currentLine.name, t, triggerPlayoutEngineReply]);
+  }, [
+    fen,
+    course.color,
+    playoutElo,
+    currentLine.name,
+    t,
+    triggerPlayoutEngineReply,
+    requestPlayoutCoachSuggestion,
+  ]);
 
   const handleUserMove = (from: string, to: string, promotion?: string) => {
     if (playoutActive) {
-      if (playoutThinking || playoutGameOver) return false;
-      const ch = new Chess(fen);
+      if (playoutThinking || playoutEvaluating || playoutMistakePending || playoutGameOver) {
+        return false;
+      }
+      const prevFen = fen;
+      const prevLast = lastMove;
+      const ch = new Chess(prevFen);
       const legal = ch
         .moves({ square: from as import('chess.js').Square, verbose: true })
         .find((m) => m.to === to && m.captured !== 'k');
       if (!legal) return false;
       const played = ch.move({ from, to, promotion: promotion || legal.promotion });
       if (!played) return false;
+
+      const afterFen = ch.fen();
+      const afterLast = { from: played.from, to: played.to };
       playSoundForMove(ch, played, settings.soundEnabled);
-      setFen(ch.fen());
-      setLastMove({ from: played.from, to: played.to });
+      setFen(afterFen);
+      setLastMove(afterLast);
       setBoardBadge(null);
 
       if (ch.isCheckmate()) {
@@ -735,17 +897,85 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
           'Skakmat! Kamu berhasil menuntaskan posisi dari opening sampai menang!',
           'Checkmate! You converted this opening all the way to victory!'
         );
+        setPlayoutHistory((h) => [...h, { fen: prevFen, lastMove: prevLast }]);
         setPlayoutGameOver(msg);
         setFeedback({ type: 'complete', text: msg });
         return true;
       }
       if (ch.isStalemate() || ch.isDraw()) {
         const msg = t('Permainan berakhir seri.', 'The playout ended in a draw.');
+        setPlayoutHistory((h) => [...h, { fen: prevFen, lastMove: prevLast }]);
         setPlayoutGameOver(msg);
         setFeedback({ type: 'neutral', text: msg });
         return true;
       }
-      triggerPlayoutEngineReply(ch.fen(), playoutElo);
+
+      // Guided Coach Mode: validate move quality before letting opponent punish a blunder
+      if (playoutCoachOn) {
+        const matchedSuggestion =
+          playoutSuggestion &&
+          playoutSuggestion.from === played.from &&
+          playoutSuggestion.to === played.to;
+
+        if (matchedSuggestion) {
+          setBoardBadge({ square: played.to, type: 'correct' });
+          setPlayoutHistory((h) => [...h, { fen: prevFen, lastMove: prevLast }]);
+          triggerPlayoutEngineReply(afterFen, playoutElo);
+          return true;
+        }
+
+        const mySession = arenaSessionRef.current;
+        const playerSign = course.color === 'w' ? 1 : -1;
+        const beforeCp = (playoutSuggestion?.evalCp ?? evalCp) * playerSign;
+        const bestSanBefore = playoutSuggestion?.san;
+
+        setPlayoutEvaluating(true);
+        evaluateFenAsync(afterFen, { depth: 10, multiPv: 1, timeMs: 260 }).then((lines) => {
+          if (arenaSessionRef.current !== mySession) return;
+          setPlayoutEvaluating(false);
+          const afterLine = lines[0];
+          if (afterLine) {
+            setEvalCp(afterLine.scoreCp);
+            setEvalMate(afterLine.mate);
+          }
+          const afterCp = (afterLine?.scoreCp ?? beforeCp * playerSign) * playerSign;
+          const cpDrop = Math.max(0, beforeCp - afterCp);
+
+          if (cpDrop > 95) {
+            playChessSound('wrong', settings.soundEnabled);
+            setBoardBadge({ square: played.to, type: 'incorrect' });
+            const refutationSan = extractSanFromUci(afterFen, afterLine?.pv[0]);
+            setPlayoutMistakePending({
+              prevFen,
+              prevLastMove: prevLast,
+              afterFen,
+              afterLastMove: afterLast,
+              playedSan: played.san,
+            });
+            setFeedback({
+              type: 'wrong',
+              text: buildPlayoutMistakeMessage(
+                played.san,
+                bestSanBefore,
+                cpDrop,
+                refutationSan,
+                lang
+              ),
+            });
+          } else {
+            if (cpDrop <= 35) {
+              setBoardBadge({ square: played.to, type: 'correct' });
+            }
+            setPlayoutHistory((h) => [...h, { fen: prevFen, lastMove: prevLast }]);
+            triggerPlayoutEngineReply(afterFen, playoutElo);
+          }
+        });
+        return true;
+      }
+
+      // Free Play mode: record step-back history & reply immediately
+      setPlayoutHistory((h) => [...h, { fen: prevFen, lastMove: prevLast }]);
+      triggerPlayoutEngineReply(afterFen, playoutElo);
       return true;
     }
 
@@ -1137,11 +1367,42 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
         highlights.push(...ann.highlightSquares);
       }
     }
+    if (
+      playoutActive &&
+      playoutCoachOn &&
+      playoutShowArrow &&
+      settings.arrowsMode !== 'off' &&
+      !playoutThinking &&
+      !playoutEvaluating &&
+      !playoutMistakePending &&
+      !playoutGameOver &&
+      playoutSuggestion
+    ) {
+      pushArrow({ from: playoutSuggestion.from, to: playoutSuggestion.to, color: '#7c3aed' });
+    }
     if (hoverSquareFromNote) {
       highlights.push(hoverSquareFromNote);
     }
     return { activeArrows: arrows, activeHintSquare: hintSq, activeHighlights: highlights };
-  }, [hintLevel, expectedMoveSquares, mode, lineComplete, wrongPending, currentLine, ply, settings.arrowsMode, hoverSquareFromNote]);
+  }, [
+    hintLevel,
+    expectedMoveSquares,
+    mode,
+    playoutActive,
+    playoutCoachOn,
+    playoutShowArrow,
+    playoutThinking,
+    playoutEvaluating,
+    playoutMistakePending,
+    playoutGameOver,
+    playoutSuggestion,
+    lineComplete,
+    wrongPending,
+    currentLine,
+    ply,
+    settings.arrowsMode,
+    hoverSquareFromNote,
+  ]);
 
   const handleHintOrSolve = () => {
     if (!expectedMoveSquares) return;
@@ -1164,6 +1425,10 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
   };
 
   const handlePrevMove = () => {
+    if (playoutActive) {
+      handlePlayoutStepBack();
+      return;
+    }
     if (wrongPending) {
       handleUndoWrong();
       return;
@@ -1177,6 +1442,10 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
   };
 
   const handleNextMove = () => {
+    if (playoutActive && playoutCoachOn && playoutSuggestion && !playoutMistakePending) {
+      handleUserMove(playoutSuggestion.from, playoutSuggestion.to, playoutSuggestion.promotion);
+      return;
+    }
     if (mode === 'learn' && expectedMoveSquares) {
       handleUserMove(expectedMoveSquares.from, expectedMoveSquares.to, expectedMoveSquares.promotion);
     }
@@ -1188,12 +1457,26 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || showSettingsModal || showDepthModal) return;
 
+      if (playoutActive && (e.key === 'Backspace' || e.key === 'z' || e.key === 'Z')) {
+        e.preventDefault();
+        handlePlayoutStepBack();
+        return;
+      }
       if (wrongPending && (e.key === 'Backspace' || e.key === 'z' || e.key === 'Z')) {
         e.preventDefault();
         handleUndoWrong();
         return;
       }
       if (e.key === 'h' || e.key === 'H') {
+        if (playoutActive) {
+          e.preventDefault();
+          setPlayoutCoachOn(true);
+          setPlayoutShowArrow(true);
+          if (!playoutSuggestion && !playoutThinking) {
+            requestPlayoutCoachSuggestion(fen);
+          }
+          return;
+        }
         if (!wrongPending && expectedMoveSquares) {
           e.preventDefault();
           handleHintOrSolve();
@@ -1214,7 +1497,23 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [wrongPending, expectedMoveSquares, showSettingsModal, showDepthModal, mode, lineIndex, puzzleIdx, ply, hintLevel]);
+  }, [
+    wrongPending,
+    expectedMoveSquares,
+    showSettingsModal,
+    showDepthModal,
+    mode,
+    lineIndex,
+    puzzleIdx,
+    ply,
+    hintLevel,
+    playoutActive,
+    playoutMistakePending,
+    playoutHistory.length,
+    playoutSuggestion,
+    playoutThinking,
+    fen,
+  ]);
 
   const lineProgressPct =
     mode === 'arena'
@@ -1359,7 +1658,7 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
             orientation={course.color}
             interactive={
               playoutActive
-                ? !playoutThinking && !playoutGameOver
+                ? !playoutThinking && !playoutEvaluating && !playoutMistakePending && !playoutGameOver
                 : !lineComplete && !drillOver && !trialOver && !arenaThinking && !arenaResult && !wrongPending
             }
             allowedColor={course.color}
@@ -1584,6 +1883,79 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
                 {/* Active Middlegame Playout controls inside coach bubble */}
                 {playoutActive && (
                   <div className="mt-3 pt-3 border-t border-zinc-200 space-y-2.5">
+                    {/* Blunder / Mistake quick Step Back or Continue buttons */}
+                    {playoutMistakePending && (
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={handlePlayoutStepBack}
+                          className="flex-1 py-2 px-3 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white font-nunito font-bold text-xs inline-flex items-center justify-center gap-1.5 transition"
+                        >
+                          <Undo2 className="w-3.5 h-3.5" />
+                          {t('Mundur & Coba Lagi', 'Step Back & Retry')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleContinueAfterMistake}
+                          className="py-2 px-3 rounded-lg bg-zinc-200 hover:bg-zinc-300 text-zinc-900 font-nunito font-bold text-xs transition shrink-0"
+                        >
+                          {t('Tetap Lanjut →', 'Keep Playing →')}
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Guided Coach vs Free Arena Toggle + Arrow Toggle */}
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="inline-flex rounded-lg bg-zinc-200/80 p-0.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPlayoutCoachOn(true);
+                            playoutCoachOnRef.current = true;
+                            if (!playoutThinking && !playoutMistakePending && !playoutGameOver) {
+                              requestPlayoutCoachSuggestion(fen);
+                            }
+                          }}
+                          className={`px-2.5 py-1 rounded-md font-nunito font-bold text-[11px] transition ${
+                            playoutCoachOn
+                              ? 'bg-violet-600 text-white shadow-sm'
+                              : 'text-zinc-700 hover:text-zinc-950'
+                          }`}
+                        >
+                          {t('Dipandu', 'Guided')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPlayoutCoachOn(false);
+                            playoutCoachOnRef.current = false;
+                            setPlayoutMistakePending(null);
+                            setBoardBadge(null);
+                          }}
+                          className={`px-2.5 py-1 rounded-md font-nunito font-bold text-[11px] transition ${
+                            !playoutCoachOn
+                              ? 'bg-zinc-900 text-white shadow-sm'
+                              : 'text-zinc-700 hover:text-zinc-950'
+                          }`}
+                        >
+                          {t('Bebas', 'Free Play')}
+                        </button>
+                      </div>
+
+                      {playoutCoachOn && (
+                        <button
+                          type="button"
+                          onClick={() => setPlayoutShowArrow((v) => !v)}
+                          className="px-2 py-1 rounded-md bg-zinc-200/80 hover:bg-zinc-300 text-zinc-800 font-nunito font-bold text-[11px] transition"
+                        >
+                          {playoutShowArrow
+                            ? t('Sembunyikan Panah', 'Hide Arrow')
+                            : t('Tampilkan Panah', 'Show Arrow')}
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Opponent Elo Selector */}
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
                         {t('Level Lawan', 'Opponent Elo')}
@@ -1605,7 +1977,19 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
                         ))}
                       </div>
                     </div>
-                    <div className="flex gap-2">
+
+                    {/* Step Back / Next Line / Reset Line */}
+                    <div className="flex gap-1.5">
+                      <button
+                        type="button"
+                        onClick={handlePlayoutStepBack}
+                        disabled={playoutHistory.length === 0 && !playoutMistakePending}
+                        className="py-2 px-2.5 rounded-lg bg-zinc-200 hover:bg-zinc-300 disabled:opacity-40 text-zinc-900 font-nunito font-bold text-xs inline-flex items-center gap-1 transition shrink-0"
+                        title={t('Mundur 1 langkah (←)', 'Step back 1 turn (←)')}
+                      >
+                        <Undo2 className="w-3.5 h-3.5" />
+                        {t('Mundur', 'Back')}
+                      </button>
                       <button
                         type="button"
                         onClick={() => startLine((lineIndex + 1) % activeLines.length, mode)}
@@ -1616,9 +2000,9 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
                       <button
                         type="button"
                         onClick={() => startLine(lineIndex, mode)}
-                        className="py-2 px-3 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white font-nunito font-bold text-xs transition shrink-0"
+                        className="py-2 px-2.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white font-nunito font-bold text-xs transition shrink-0"
                       >
-                        {t('Ulangi Line', 'Reset Line')}
+                        {t('Ulangi', 'Reset')}
                       </button>
                     </div>
                   </div>
@@ -1865,7 +2249,11 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
               <button
                 type="button"
                 onClick={handlePrevMove}
-                disabled={(ply === 0 && !wrongPending) || mode === 'arena' || mode === 'puzzles'}
+                disabled={
+                  playoutActive
+                    ? playoutHistory.length === 0 && !playoutMistakePending
+                    : (ply === 0 && !wrongPending) || mode === 'arena' || mode === 'puzzles'
+                }
                 className="w-11 h-11 flex items-center justify-center hover:bg-[#26262b] disabled:opacity-35 transition"
                 aria-label={t('Langkah sebelumnya', 'Previous move')}
               >
@@ -1874,7 +2262,11 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
               <button
                 type="button"
                 onClick={handleNextMove}
-                disabled={mode !== 'learn' || !expectedMoveSquares}
+                disabled={
+                  playoutActive
+                    ? !playoutCoachOn || !playoutSuggestion || Boolean(playoutMistakePending)
+                    : mode !== 'learn' || !expectedMoveSquares
+                }
                 className="w-11 h-11 flex items-center justify-center hover:bg-[#26262b] disabled:opacity-35 transition"
                 aria-label={t('Langkah berikutnya', 'Next move')}
               >
