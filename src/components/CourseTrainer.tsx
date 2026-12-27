@@ -33,13 +33,14 @@ import { ChessBoard, type BoardArrow, type BoardBadge } from './ChessBoard';
 import { CapturedBar } from './CapturedBar';
 import { OpenChessLogo } from './OpenChessLogo';
 import { SettingsModal } from './SettingsModal';
-import { evaluateFenAsync, formatEvalScore } from '../lib/engine';
+import { evaluateEndgameMoveAtElo, evaluateFenAsync, formatEvalScore } from '../lib/engine';
 import { expandCourseWithStockfish } from '../lib/courseExpander';
 import { pickHumanArenaMove } from '../lib/lichess';
 import { gradeLinePerformance } from '../lib/fsrs';
-import { playChessSound } from '../lib/sound';
+import { playChessSound, playSoundForMove } from '../lib/sound';
 import { lineKey } from '../lib/storage';
 import { translateColor } from '../lib/i18n';
+import { getTrackByCourseId } from '../data/openingMiddlegames';
 
 interface CourseTrainerProps {
   course: Course;
@@ -55,7 +56,7 @@ interface CourseTrainerProps {
   onResetCourse: (courseId: string) => void;
   onUpdateCourse?: (updated: Course) => void;
   onRestoreBackup?: (data: { progress?: UserProgress; settings?: AppSettings }) => void;
-  onGoToMiddlegame?: () => void;
+  onGoToMiddlegame?: (courseId?: string) => void;
 }
 
 const DEPTH_ORDER: Record<DepthLevel, number> = {
@@ -197,6 +198,13 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
   } | null>(null);
   const [arenaLastOpponentInfo, setArenaLastOpponentInfo] = useState<string | null>(null);
 
+  // Seamless Middlegame Playout from the exact end position of a completed opening line
+  const [playoutActive, setPlayoutActive] = useState(false);
+  const [playoutThinking, setPlayoutThinking] = useState(false);
+  const [playoutElo, setPlayoutElo] = useState<number>(1200);
+  const [playoutGameOver, setPlayoutGameOver] = useState<string | null>(null);
+  const hasConnectedTrack = useMemo(() => Boolean(getTrackByCourseId(course.id)), [course.id]);
+
   const [evalCp, setEvalCp] = useState(0);
   const [evalMate, setEvalMate] = useState<number | undefined>(undefined);
 
@@ -213,7 +221,7 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
 
   useEffect(() => {
     let cancelled = false;
-    if (!settings.showEvalBar || arenaThinking || expandingSf19) return;
+    if (!settings.showEvalBar || arenaThinking || playoutThinking || expandingSf19) return;
     evaluateFenAsync(fen, { depth: 10, multiPv: 1, timeMs: 300 }).then((lines) => {
       if (!cancelled && lines[0]) {
         setEvalCp(lines[0].scoreCp);
@@ -223,7 +231,7 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [fen, settings.showEvalBar, arenaThinking, expandingSf19]);
+  }, [fen, settings.showEvalBar, arenaThinking, playoutThinking, expandingSf19]);
 
   const handleExpandWithStockfish = async () => {
     if (!onUpdateCourse || expandingSf19) return;
@@ -292,6 +300,9 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
       setBoardBadge(null);
       setWrongPending(null);
       setLineComplete(false);
+      setPlayoutActive(false);
+      setPlayoutThinking(false);
+      setPlayoutGameOver(null);
 
       let startPly = 0;
       if (settings.skipSharedStart && targetMode === 'learn' && targetLineIdx > 0) {
@@ -390,6 +401,9 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
       setBoardBadge(null);
       setWrongPending(null);
       setLineComplete(false);
+      setPlayoutActive(false);
+      setPlayoutThinking(false);
+      setPlayoutGameOver(null);
 
       const ch = new Chess();
       let last: { from: string; to: string } | null = null;
@@ -490,6 +504,9 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
       setMode(nextMode);
       setDrillOver(false);
       setTrialOver(false);
+      setPlayoutActive(false);
+      setPlayoutThinking(false);
+      setPlayoutGameOver(null);
 
       if (nextMode === 'learn') {
         startLine(lineIndex, 'learn');
@@ -599,7 +616,139 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
     }
   };
 
+  const triggerPlayoutEngineReply = useCallback(
+    (targetFen: string, targetElo: number) => {
+      const mySession = arenaSessionRef.current;
+      setPlayoutThinking(true);
+      setFeedback({
+        type: 'neutral',
+        text: t(
+          `Stockfish 19 (~${targetElo} Elo) sedang berpikir...`,
+          `Stockfish 19 (~${targetElo} Elo) is thinking...`
+        ),
+      });
+      evaluateEndgameMoveAtElo(targetFen, targetElo).then((lines) => {
+        if (arenaSessionRef.current !== mySession) return;
+        const ch = new Chess(targetFen);
+        const uci = lines[0]?.pv[0];
+        let reply = null;
+        if (uci && uci.length >= 4) {
+          try {
+            reply = ch.move({
+              from: uci.slice(0, 2),
+              to: uci.slice(2, 4),
+              promotion: uci[4] || undefined,
+            });
+          } catch {
+            reply = null;
+          }
+        }
+        if (!reply) {
+          const fallback = ch.moves({ verbose: true }).filter((m) => m.captured !== 'k');
+          if (fallback[0]) {
+            reply = ch.move({
+              from: fallback[0].from,
+              to: fallback[0].to,
+              promotion: fallback[0].promotion,
+            });
+          }
+        }
+        setPlayoutThinking(false);
+        if (reply) {
+          playSoundForMove(ch, reply, settings.soundEnabled);
+          setFen(ch.fen());
+          setLastMove({ from: reply.from, to: reply.to });
+          if (ch.isCheckmate()) {
+            const msg = t(
+              'Skakmat! Stockfish memenangkan permainan ini.',
+              'Checkmate! Stockfish won this playout.'
+            );
+            setPlayoutGameOver(msg);
+            setFeedback({ type: 'wrong', text: msg });
+          } else if (ch.isStalemate() || ch.isDraw()) {
+            const msg = t('Permainan berakhir seri.', 'The playout ended in a draw.');
+            setPlayoutGameOver(msg);
+            setFeedback({ type: 'neutral', text: msg });
+          } else {
+            setFeedback({
+              type: 'neutral',
+              text: t(
+                `Stockfish membalas ${reply.san}. Lanjutkan rencana middlegame-mu!`,
+                `Stockfish replied ${reply.san}. Continue your middlegame plan!`
+              ),
+            });
+          }
+        }
+      });
+    },
+    [settings.soundEnabled, t]
+  );
+
+  const startMiddlegamePlayout = useCallback(() => {
+    clearPendingTimer();
+    const ch = new Chess(fen);
+    setPlayoutActive(true);
+    setPlayoutGameOver(null);
+    setLineComplete(false);
+    setBoardBadge(null);
+    setWrongPending(null);
+    setHintLevel(0);
+
+    if (ch.isGameOver()) {
+      const msg = t('Posisi ini sudah berakhir.', 'This position is already over.');
+      setPlayoutGameOver(msg);
+      setFeedback({ type: 'neutral', text: msg });
+      return;
+    }
+
+    if (ch.turn() !== course.color) {
+      triggerPlayoutEngineReply(fen, playoutElo);
+    } else {
+      setFeedback({
+        type: 'neutral',
+        text: t(
+          `Lanjut Middlegame dari ${currentLine.name}! Mainkan posisimu melawan Stockfish 19 (~${playoutElo} Elo).`,
+          `Middlegame Playout from ${currentLine.name}! Play out your position against Stockfish 19 (~${playoutElo} Elo).`
+        ),
+      });
+    }
+  }, [fen, course.color, playoutElo, currentLine.name, t, triggerPlayoutEngineReply]);
+
   const handleUserMove = (from: string, to: string, promotion?: string) => {
+    if (playoutActive) {
+      if (playoutThinking || playoutGameOver) return false;
+      const ch = new Chess(fen);
+      const legal = ch
+        .moves({ square: from as import('chess.js').Square, verbose: true })
+        .find((m) => m.to === to && m.captured !== 'k');
+      if (!legal) return false;
+      const played = ch.move({ from, to, promotion: promotion || legal.promotion });
+      if (!played) return false;
+      playSoundForMove(ch, played, settings.soundEnabled);
+      setFen(ch.fen());
+      setLastMove({ from: played.from, to: played.to });
+      setBoardBadge(null);
+
+      if (ch.isCheckmate()) {
+        fireCelebration();
+        const msg = t(
+          'Skakmat! Kamu berhasil menuntaskan posisi dari opening sampai menang!',
+          'Checkmate! You converted this opening all the way to victory!'
+        );
+        setPlayoutGameOver(msg);
+        setFeedback({ type: 'complete', text: msg });
+        return true;
+      }
+      if (ch.isStalemate() || ch.isDraw()) {
+        const msg = t('Permainan berakhir seri.', 'The playout ended in a draw.');
+        setPlayoutGameOver(msg);
+        setFeedback({ type: 'neutral', text: msg });
+        return true;
+      }
+      triggerPlayoutEngineReply(ch.fen(), playoutElo);
+      return true;
+    }
+
     if (lineComplete || drillOver || trialOver || arenaThinking || arenaResult || wrongPending) {
       return false;
     }
@@ -934,7 +1083,7 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
   }, [wrongPending, mode, currentLine, ply, t]);
 
   const expectedMoveSquares = useMemo(() => {
-    if (lineComplete || arenaThinking || mode === 'arena' || wrongPending) return null;
+    if (playoutActive || lineComplete || arenaThinking || mode === 'arena' || wrongPending) return null;
     try {
       const ch = new Chess(fen);
       if (ch.turn() !== course.color) return null;
@@ -949,7 +1098,7 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
     } catch {
       return null;
     }
-  }, [fen, course.color, mode, lineComplete, arenaThinking, wrongPending, coursePuzzles, puzzleIdx, puzzleStep, currentLine, ply]);
+  }, [fen, course.color, mode, playoutActive, lineComplete, arenaThinking, wrongPending, coursePuzzles, puzzleIdx, puzzleStep, currentLine, ply]);
 
   const { activeArrows, activeHintSquare, activeHighlights } = useMemo(() => {
     const arrows: BoardArrow[] = [];
@@ -968,7 +1117,7 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
       hintSq = expectedMoveSquares.from;
       pushArrow({ from: expectedMoveSquares.from, to: expectedMoveSquares.to, color: '#fa0' });
     }
-    if (mode === 'learn' && !lineComplete && !wrongPending) {
+    if (mode === 'learn' && !playoutActive && !lineComplete && !wrongPending) {
       const ann = currentLine.moves[ply];
       if (settings.arrowsMode !== 'off' && expectedMoveSquares && hintLevel === 0) {
         pushArrow({ from: expectedMoveSquares.from, to: expectedMoveSquares.to, color: '#fa0' });
@@ -1191,7 +1340,9 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
             fen={fen}
             side={course.color === 'w' ? 'b' : 'w'}
             label={
-              mode === 'arena'
+              playoutActive
+                ? `Stockfish 19 (~${playoutElo} Elo)`
+                : mode === 'arena'
                 ? t(`Lawan Arena (~${arenaElo} Elo)`, `Arena Opponent (~${arenaElo} Elo)`)
                 : `${t('Lawan', 'Opponent')} (${translateColor(course.color === 'w' ? 'b' : 'w', lang)})`
             }
@@ -1201,7 +1352,9 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
             fen={fen}
             orientation={course.color}
             interactive={
-              !lineComplete && !drillOver && !trialOver && !arenaThinking && !arenaResult && !wrongPending
+              playoutActive
+                ? !playoutThinking && !playoutGameOver
+                : !lineComplete && !drillOver && !trialOver && !arenaThinking && !arenaResult && !wrongPending
             }
             allowedColor={course.color}
             theme={settings.boardTheme}
@@ -1422,54 +1575,125 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
                   </div>
                 )}
 
-                {/* Next Line / Next Puzzle button inside bubble when completed */}
-                {lineComplete && mode !== 'drill' && mode !== 'timetrial' && (
-                  <div className="mt-3 flex gap-2">
-                    {mode === 'learn' && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => startLine((lineIndex + 1) % activeLines.length, 'learn')}
-                          className="flex-1 py-2 px-3 rounded-lg bg-violet-600 hover:bg-violet-700 text-white font-nunito font-bold text-xs transition"
-                        >
-                          {t('Line Berikutnya →', 'Next Line →')}
-                        </button>
-                        {onGoToMiddlegame && (
+                {/* Active Middlegame Playout controls inside coach bubble */}
+                {playoutActive && (
+                  <div className="mt-3 pt-3 border-t border-zinc-200 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
+                        {t('Level Lawan', 'Opponent Elo')}
+                      </span>
+                      <div className="flex items-center gap-1">
+                        {[800, 1100, 1400, 1800, 2200].map((elo) => (
+                          <button
+                            key={elo}
+                            type="button"
+                            onClick={() => setPlayoutElo(elo)}
+                            className={`px-1.5 py-0.5 rounded font-mono text-[10px] font-bold transition ${
+                              playoutElo === elo
+                                ? 'bg-zinc-900 text-white'
+                                : 'bg-zinc-200/80 text-zinc-700 hover:bg-zinc-300'
+                            }`}
+                          >
+                            {elo}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => startLine((lineIndex + 1) % activeLines.length, mode)}
+                        className="flex-1 py-2 px-3 rounded-lg bg-violet-600 hover:bg-violet-700 text-white font-nunito font-bold text-xs transition"
+                      >
+                        {t('Line Berikutnya →', 'Next Line →')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => startLine(lineIndex, mode)}
+                        className="py-2 px-3 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white font-nunito font-bold text-xs transition shrink-0"
+                      >
+                        {t('Ulangi Line', 'Reset Line')}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Next Line / Play Middlegame / Next Puzzle buttons inside bubble when completed */}
+                {lineComplete && !playoutActive && mode !== 'drill' && mode !== 'timetrial' && (
+                  <div className="mt-3 space-y-2">
+                    <div className="flex flex-wrap gap-2">
+                      {mode === 'learn' && (
+                        <>
                           <button
                             type="button"
-                            onClick={onGoToMiddlegame}
-                            className="py-2 px-3 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white font-nunito font-bold text-xs transition shrink-0"
-                            title={t('Lanjut latihan tahap Middlegame', 'Continue to Middlegame training')}
+                            onClick={() => startLine((lineIndex + 1) % activeLines.length, 'learn')}
+                            className="flex-1 py-2 px-3 rounded-lg bg-violet-600 hover:bg-violet-700 text-white font-nunito font-bold text-xs transition"
                           >
-                            Middlegame →
+                            {t('Line Berikutnya →', 'Next Line →')}
                           </button>
-                        )}
-                      </>
-                    )}
-                    {mode === 'practice' && (
+                          <button
+                            type="button"
+                            onClick={startMiddlegamePlayout}
+                            className="py-2 px-3 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white font-nunito font-bold text-xs inline-flex items-center gap-1 transition shrink-0"
+                            title={t(
+                              'Lanjut mainkan posisi akhir ini melawan Stockfish 19',
+                              'Play out this exact ending position against Stockfish 19'
+                            )}
+                          >
+                            <Swords className="w-3.5 h-3.5" />
+                            {t('Lanjut Main →', 'Play Middlegame →')}
+                          </button>
+                        </>
+                      )}
+                      {mode === 'practice' && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const nextDue = duePracticeLines.find((d) => d.line.id !== currentLine.id)?.line;
+                              const fallback =
+                                learnedInCourse[(lineIndex + 1) % Math.max(1, learnedInCourse.length)] ??
+                                activeLines[0];
+                              const target = nextDue ?? fallback;
+                              const idx = Math.max(0, activeLines.findIndex((l) => l.id === target.id));
+                              startLine(idx, 'practice');
+                            }}
+                            className="flex-1 py-2 px-3 rounded-lg bg-violet-600 hover:bg-violet-700 text-white font-nunito font-bold text-xs transition"
+                          >
+                            {t('Ulang Line Berikutnya →', 'Practice Next Line →')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={startMiddlegamePlayout}
+                            className="py-2 px-3 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white font-nunito font-bold text-xs inline-flex items-center gap-1 transition shrink-0"
+                          >
+                            <Swords className="w-3.5 h-3.5" />
+                            {t('Lanjut Main →', 'Play Middlegame →')}
+                          </button>
+                        </>
+                      )}
+                      {mode === 'puzzles' && (
+                        <button
+                          type="button"
+                          onClick={() => startPuzzle(puzzleIdx + 1)}
+                          className="flex-1 py-2 px-3 rounded-lg bg-violet-600 hover:bg-violet-700 text-white font-nunito font-bold text-xs transition"
+                        >
+                          {t('Puzzle Berikutnya →', 'Next Puzzle →')}
+                        </button>
+                      )}
+                    </div>
+                    {onGoToMiddlegame && (mode === 'learn' || mode === 'practice') && (
                       <button
                         type="button"
-                        onClick={() => {
-                          const nextDue = duePracticeLines.find((d) => d.line.id !== currentLine.id)?.line;
-                          const fallback =
-                            learnedInCourse[(lineIndex + 1) % Math.max(1, learnedInCourse.length)] ??
-                            activeLines[0];
-                          const target = nextDue ?? fallback;
-                          const idx = Math.max(0, activeLines.findIndex((l) => l.id === target.id));
-                          startLine(idx, 'practice');
-                        }}
-                        className="flex-1 py-2 px-3 rounded-lg bg-violet-600 hover:bg-violet-700 text-white font-nunito font-bold text-xs transition"
+                        onClick={() => onGoToMiddlegame(hasConnectedTrack ? course.id : undefined)}
+                        className="w-full py-1.5 px-3 rounded-lg bg-emerald-600/15 hover:bg-emerald-600/25 text-emerald-900 border border-emerald-600/30 font-nunito font-extrabold text-xs transition"
                       >
-                        {t('Ulang Line Berikutnya →', 'Practice Next Line →')}
-                      </button>
-                    )}
-                    {mode === 'puzzles' && (
-                      <button
-                        type="button"
-                        onClick={() => startPuzzle(puzzleIdx + 1)}
-                        className="flex-1 py-2 px-3 rounded-lg bg-violet-600 hover:bg-violet-700 text-white font-nunito font-bold text-xs transition"
-                      >
-                        {t('Puzzle Berikutnya →', 'Next Puzzle →')}
+                        {hasConnectedTrack
+                          ? t(
+                              `Pelajari Rencana Middlegame ${course.title} →`,
+                              `Study ${course.title} Middlegame Plans →`
+                            )
+                          : t('Buka Jalur Belajar Middlegame →', 'Open Middlegame Learning Path →')}
                       </button>
                     )}
                   </div>

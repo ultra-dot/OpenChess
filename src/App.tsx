@@ -147,6 +147,7 @@ export function App() {
   const [activeCourse, setActiveCourse] = useState<Course | null>(null);
   const [selectedBookId, setSelectedBookId] = useState<string | null>(initialNav.bookId ?? null);
   const [selectedMiddlegameId, setSelectedMiddlegameId] = useState<string | null>(null);
+  const [selectedTrackCourseId, setSelectedTrackCourseId] = useState<string | null>(null);
   const [pathOverviewNonce, setPathOverviewNonce] = useState(0);
   const [selectedEndgameId, setSelectedEndgameId] = useState<string | null>(null);
   const [analysisInitialPgn, setAnalysisInitialPgn] = useState<string | undefined>(() => {
@@ -605,6 +606,15 @@ export function App() {
     window.scrollTo(0, 0);
   };
 
+  const handleOpenTrack = (courseId?: string) => {
+    setSelectedMiddlegameId(null);
+    setSelectedTrackCourseId(courseId ?? null);
+    setSelectedBookId(null);
+    setRoute('path');
+    pushHistory({ route: 'path', courseId: null, bookId: null });
+    window.scrollTo(0, 0);
+  };
+
   const handleOpenEndgame = (challengeId?: string) => {
     setSelectedEndgameId(challengeId ?? null);
     setSelectedBookId(null);
@@ -1002,7 +1012,7 @@ export function App() {
               setProgress((prev) => resetCourseProgress(prev, courseId))
             }
             onUpdateCourse={handleUpdateActiveCourse}
-            onGoToMiddlegame={() => handleNavigate('path')}
+            onGoToMiddlegame={handleOpenTrack}
           />
         )}
 
@@ -1017,6 +1027,8 @@ export function App() {
             onNavigate={handleNavigate}
             initialMiddlegameId={selectedMiddlegameId}
             onConsumeInitialMiddlegame={() => setSelectedMiddlegameId(null)}
+            initialTrackCourseId={selectedTrackCourseId}
+            onConsumeInitialTrack={() => setSelectedTrackCourseId(null)}
             overviewNonce={pathOverviewNonce}
             onOpenEndgame={(challengeId) => {
               handleOpenEndgame(challengeId);

@@ -26,6 +26,15 @@ import type {
 } from '../types/chess';
 import { MIDDLEGAME_CHALLENGES } from '../data/middlegames';
 import { MIDDLEGAME_LESSONS } from '../data/middlegameLessons';
+import {
+  ALL_OPENING_PLANS,
+  OPENING_LEARNING_TRACKS,
+  buildOpeningPlanChallenge,
+  computeOpeningPlanFen,
+  formatOpeningMovesPgn,
+  getTrackByCourseId,
+  type OpeningMiddlegamePlan,
+} from '../data/openingMiddlegames';
 import { ENDGAME_CHALLENGES } from '../data/endgames';
 import { localizeEndgame, localizeMiddlegame } from '../lib/contentI18n';
 import { ChessBoard, MiniBoard, type BoardArrow, type BoardBadge } from './ChessBoard';
@@ -52,26 +61,12 @@ interface LearningPathViewProps {
   onNavigate: (route: AppRoute) => void;
   onOpenEndgame?: (challengeId: string) => void;
   onCompleteMiddlegame: (challengeId: string, eloDelta: number) => void;
-  initialStage?: 1 | 2 | 3;
   initialMiddlegameId?: string | null;
   onConsumeInitialMiddlegame?: () => void;
+  initialTrackCourseId?: string | null;
+  onConsumeInitialTrack?: () => void;
   overviewNonce?: number;
 }
-
-const RECOMMENDED_OPENING_IDS = [
-  'italian-game',
-  'london-system',
-  'caro-kann',
-  'scandinavian-defense',
-  'scotch-game',
-  'vienna-gambit',
-  'queens-gambit',
-  'french-defense',
-  'sicilian-defense',
-  'ruy-lopez',
-  'kings-indian',
-  'nimzo-indian',
-];
 
 const MG_CATEGORIES: Array<MiddlegameChallenge['category']> = [
   'Taktik & Kombinasi',
@@ -80,6 +75,16 @@ const MG_CATEGORIES: Array<MiddlegameChallenge['category']> = [
 ];
 
 const EG_CATEGORIES = ['Skakmat Dasar', 'Pion & Oposisi', 'Benteng', 'Taktik Akhir'] as const;
+
+type PathViewTab = 'tracks' | 'middlegames' | 'endgames';
+
+function resolveInitialChallengeFen(id: string | null | undefined): string {
+  if (!id) return new Chess().fen();
+  const plan = ALL_OPENING_PLANS.find((p) => p.id === id);
+  if (plan) return computeOpeningPlanFen(plan);
+  const mg = MIDDLEGAME_CHALLENGES.find((m) => m.id === id);
+  return mg ? mg.fen : new Chess().fen();
+}
 
 export const LearningPathView: React.FC<LearningPathViewProps> = ({
   courses,
@@ -91,24 +96,43 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
   onNavigate,
   onOpenEndgame,
   onCompleteMiddlegame,
-  initialStage = 2,
   initialMiddlegameId,
   onConsumeInitialMiddlegame,
+  initialTrackCourseId,
+  onConsumeInitialTrack,
   overviewNonce = 0,
 }) => {
-  const initialMgIdx = useMemo(() => {
-    if (!initialMiddlegameId) return null;
-    const found = MIDDLEGAME_CHALLENGES.findIndex((m) => m.id === initialMiddlegameId);
-    return found >= 0 ? found : 0;
-  }, []); // initial mount only; updates handled by effect below
-
-  const [stage, setStage] = useState<1 | 2 | 3>(initialMgIdx !== null ? 2 : initialStage);
-  const [mgCategoryFilter, setMgCategoryFilter] = useState<'all' | MiddlegameChallenge['category']>('all');
-  const [egCategoryFilter, setEgCategoryFilter] = useState<'all' | string>('all');
-  const [activeMgIdx, setActiveMgIdx] = useState<number | null>(initialMgIdx);
   const lang = settings.language ?? 'en';
   const isEn = lang === 'en';
   const t = useCallback((id: string, en: string) => (isEn ? en : id), [isEn]);
+
+  const initialTrackId = useMemo(() => {
+    if (initialTrackCourseId && getTrackByCourseId(initialTrackCourseId)) {
+      return initialTrackCourseId;
+    }
+    if (initialMiddlegameId) {
+      const plan = ALL_OPENING_PLANS.find((p) => p.id === initialMiddlegameId);
+      if (plan) return plan.courseId;
+    }
+    const inProgress = OPENING_LEARNING_TRACKS.find((tr) => {
+      const c = courses.find((x) => x.id === tr.courseId);
+      if (!c) return false;
+      const learned = c.lines.filter((l) => progress.learnedLines[lineKey(c.id, l.id)]).length;
+      return learned > 0;
+    });
+    return inProgress?.courseId ?? OPENING_LEARNING_TRACKS[0].courseId;
+  }, []); // initial mount only
+
+  const [viewTab, setViewTab] = useState<PathViewTab>(() => {
+    if (initialMiddlegameId && MIDDLEGAME_CHALLENGES.some((m) => m.id === initialMiddlegameId)) {
+      return 'middlegames';
+    }
+    return 'tracks';
+  });
+  const [selectedTrackId, setSelectedTrackId] = useState<string>(initialTrackId);
+  const [mgCategoryFilter, setMgCategoryFilter] = useState<'all' | MiddlegameChallenge['category']>('all');
+  const [egCategoryFilter, setEgCategoryFilter] = useState<'all' | string>('all');
+  const [activeMgId, setActiveMgId] = useState<string | null>(initialMiddlegameId ?? null);
 
   const localizedMiddlegames = useMemo(
     () => MIDDLEGAME_CHALLENGES.map((m) => localizeMiddlegame(m, lang)),
@@ -118,15 +142,46 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
     () => ENDGAME_CHALLENGES.map((e) => localizeEndgame(e, lang)),
     [lang]
   );
+  const localizedPlanChallenges = useMemo(() => {
+    const map = new Map<string, { plan: OpeningMiddlegamePlan; challenge: MiddlegameChallenge }>();
+    for (const plan of ALL_OPENING_PLANS) {
+      map.set(plan.id, { plan, challenge: buildOpeningPlanChallenge(plan, lang) });
+    }
+    return map;
+  }, [lang]);
 
-  // Interactive Middlegame Trainer state
-  const activeChallenge =
-    activeMgIdx !== null ? localizedMiddlegames[activeMgIdx] ?? null : null;
-  const activeLesson = activeChallenge ? MIDDLEGAME_LESSONS[activeChallenge.id] ?? null : null;
-
-  const [fen, setFen] = useState(() =>
-    initialMgIdx !== null ? MIDDLEGAME_CHALLENGES[initialMgIdx].fen : new Chess().fen()
+  const courseMap = useMemo(() => new Map(courses.map((c) => [c.id, c])), [courses]);
+  const endgameMap = useMemo(
+    () => new Map(localizedEndgames.map((e) => [e.id, e])),
+    [localizedEndgames]
   );
+
+  // Resolve active challenge + sibling list (3 opening track plans OR 42 general drills)
+  const activePlanEntry = activeMgId ? localizedPlanChallenges.get(activeMgId) ?? null : null;
+  const activeChallenge: MiddlegameChallenge | null = useMemo(() => {
+    if (!activeMgId) return null;
+    if (activePlanEntry) return activePlanEntry.challenge;
+    return localizedMiddlegames.find((m) => m.id === activeMgId) ?? null;
+  }, [activeMgId, activePlanEntry, localizedMiddlegames]);
+
+  const activeSiblingList: MiddlegameChallenge[] = useMemo(() => {
+    if (activePlanEntry) {
+      const tr = getTrackByCourseId(activePlanEntry.plan.courseId);
+      if (tr) {
+        return tr.plans.map(
+          (p) => localizedPlanChallenges.get(p.id)?.challenge ?? buildOpeningPlanChallenge(p, lang)
+        );
+      }
+    }
+    return localizedMiddlegames;
+  }, [activePlanEntry, localizedPlanChallenges, localizedMiddlegames, lang]);
+
+  const activeSiblingIdx = useMemo(() => {
+    if (!activeChallenge) return -1;
+    return activeSiblingList.findIndex((c) => c.id === activeChallenge.id);
+  }, [activeChallenge, activeSiblingList]);
+
+  const [fen, setFen] = useState(() => resolveInitialChallengeFen(initialMiddlegameId));
   const [stepIdx, setStepIdx] = useState(0);
   const [moveHistory, setMoveHistory] = useState<string[]>([]);
   const [lastMove, setLastMove] = useState<{ from: string; to: string } | null>(null);
@@ -147,9 +202,7 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
 
   const sparringMode = mgMode === 'arena';
 
-  const gameRef = useRef<Chess>(
-    new Chess(initialMgIdx !== null ? MIDDLEGAME_CHALLENGES[initialMgIdx].fen : undefined)
-  );
+  const gameRef = useRef<Chess>(new Chess(resolveInitialChallengeFen(initialMiddlegameId)));
   const sessionIdRef = useRef<number>(1);
   const timerRef = useRef<number | null>(null);
   const prevOverviewNonceRef = useRef<number>(overviewNonce);
@@ -168,6 +221,18 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
 
   const buildLearnPrompt = useCallback(
     (ch: MiddlegameChallenge, ply: number, prevOppNote?: string) => {
+      const planEntry = localizedPlanChallenges.get(ch.id);
+      if (planEntry) {
+        const { plan } = planEntry;
+        const notes = isEn ? plan.moveNotesEn : plan.moveNotesId;
+        const intro = isEn ? plan.introEn : plan.introId;
+        const stepNote = notes[ply] ?? ch.hint;
+        const parts: string[] = [];
+        if (ply === 0 && intro) parts.push(intro);
+        if (prevOppNote) parts.push(prevOppNote);
+        if (stepNote && !parts.includes(stepNote)) parts.push(stepNote);
+        return parts.join(' ');
+      }
       const lesson = MIDDLEGAME_LESSONS[ch.id];
       const notes = lesson ? (isEn ? lesson.moveNotesEn : lesson.moveNotesId) : [];
       const intro = lesson ? (isEn ? lesson.introEn : lesson.introId) : '';
@@ -178,19 +243,29 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
       if (stepNote && !parts.includes(stepNote)) parts.push(stepNote);
       return parts.join(' ');
     },
-    [isEn]
+    [isEn, localizedPlanChallenges]
   );
 
-  const openMiddlegameDrill = useCallback(
-    (idx: number, forcedMode?: 'learn' | 'practice' | 'arena') => {
+  const openMiddlegameById = useCallback(
+    (challengeId: string, forcedMode?: 'learn' | 'practice' | 'arena') => {
       clearPending();
-      const ch = localizedMiddlegames[idx] ?? localizedMiddlegames[0];
+      const planEntry = localizedPlanChallenges.get(challengeId);
+      const ch =
+        planEntry?.challenge ??
+        localizedMiddlegames.find((m) => m.id === challengeId) ??
+        localizedMiddlegames[0];
+      if (!ch) return;
+
+      if (planEntry) {
+        setSelectedTrackId(planEntry.plan.courseId);
+      }
+
       const alreadyDone = (progress.completedMiddlegames ?? []).includes(ch.id);
       const nextMode: 'learn' | 'practice' | 'arena' =
         forcedMode ?? (alreadyDone ? 'practice' : 'learn');
 
       gameRef.current = new Chess(ch.fen);
-      setActiveMgIdx(idx);
+      setActiveMgId(ch.id);
       setFen(ch.fen);
       setStepIdx(0);
       setMoveHistory([]);
@@ -222,22 +297,30 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
       }
       window.scrollTo({ top: 0, behavior: 'smooth' });
     },
-    [lang, t, localizedMiddlegames, progress.completedMiddlegames, buildLearnPrompt]
+    [lang, t, localizedMiddlegames, localizedPlanChallenges, progress.completedMiddlegames, buildLearnPrompt]
   );
 
   useEffect(() => {
     if (!initialMiddlegameId) return;
-    const found = MIDDLEGAME_CHALLENGES.findIndex((m) => m.id === initialMiddlegameId);
-    setStage(2);
-    openMiddlegameDrill(found >= 0 ? found : 0);
+    openMiddlegameById(initialMiddlegameId);
     onConsumeInitialMiddlegame?.();
-  }, [initialMiddlegameId, openMiddlegameDrill, onConsumeInitialMiddlegame]);
+  }, [initialMiddlegameId, openMiddlegameById, onConsumeInitialMiddlegame]);
+
+  useEffect(() => {
+    if (!initialTrackCourseId) return;
+    if (getTrackByCourseId(initialTrackCourseId)) {
+      setSelectedTrackId(initialTrackCourseId);
+      setViewTab('tracks');
+      setActiveMgId(null);
+    }
+    onConsumeInitialTrack?.();
+  }, [initialTrackCourseId, onConsumeInitialTrack]);
 
   useEffect(() => {
     if (overviewNonce !== prevOverviewNonceRef.current) {
       prevOverviewNonceRef.current = overviewNonce;
       clearPending();
-      setActiveMgIdx(null);
+      setActiveMgId(null);
       setShowMgDrawer(false);
     }
   }, [overviewNonce]);
@@ -433,15 +516,21 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
           playChessSound('complete', settings.soundEnabled);
           setMessage(activeChallenge.explanation);
         } else if (mgMode === 'learn') {
-          const oppNote = activeLesson
-            ? (isEn ? activeLesson.moveNotesEn : activeLesson.moveNotesId)[nextStep]
-            : undefined;
+          let oppNote: string | undefined;
+          if (activePlanEntry) {
+            oppNote = (isEn ? activePlanEntry.plan.moveNotesEn : activePlanEntry.plan.moveNotesId)[
+              nextStep
+            ];
+          } else {
+            const lesson = MIDDLEGAME_LESSONS[activeChallenge.id];
+            oppNote = lesson ? (isEn ? lesson.moveNotesEn : lesson.moveNotesId)[nextStep] : undefined;
+          }
           setMessage(buildLearnPrompt(activeChallenge, afterOpp, oppNote));
         } else {
           setMessage(
             t(
-              `Lawan membalas ${oppMv.san}. Lanjutkan kombinasimu!`,
-              `Opponent replied ${oppMv.san}. Continue your combination!`
+              `Lawan membalas ${oppMv.san}. Lanjutkan rencanamu!`,
+              `Opponent replied ${oppMv.san}. Continue your plan!`
             )
           );
         }
@@ -469,28 +558,47 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
   };
 
   // Curriculum progress calculations
-  const recommendedCourses = useMemo(() => {
-    const map = new Map(courses.map((c) => [c.id, c]));
-    return RECOMMENDED_OPENING_IDS.map((id) => map.get(id)).filter((c): c is Course => Boolean(c));
-  }, [courses]);
+  const completedMgSet = useMemo(
+    () => new Set(progress.completedMiddlegames ?? []),
+    [progress.completedMiddlegames]
+  );
+  const completedEgSet = useMemo(
+    () => new Set(progress.completedEndgames ?? []),
+    [progress.completedEndgames]
+  );
 
-  const openingDoneCount = useMemo(() => {
-    return recommendedCourses.filter((c) =>
-      c.lines.some((l) => progress.learnedLines[lineKey(c.id, l.id)])
-    ).length;
-  }, [recommendedCourses, progress.learnedLines]);
+  const generalMgDoneCount = useMemo(
+    () => MIDDLEGAME_CHALLENGES.filter((m) => completedMgSet.has(m.id)).length,
+    [completedMgSet]
+  );
+  const openingPlansDoneCount = useMemo(
+    () => ALL_OPENING_PLANS.filter((p) => completedMgSet.has(p.id)).length,
+    [completedMgSet]
+  );
+  const egDoneCount = completedEgSet.size;
 
-  const mgDoneCount = (progress.completedMiddlegames ?? []).length;
-  const egDoneCount = (progress.completedEndgames ?? []).length;
+  const trackOpeningDoneCount = useMemo(
+    () =>
+      OPENING_LEARNING_TRACKS.filter((tr) => {
+        const c = courseMap.get(tr.courseId);
+        return Boolean(c && c.lines.some((l) => progress.learnedLines[lineKey(c.id, l.id)]));
+      }).length,
+    [courseMap, progress.learnedLines]
+  );
+
   const totalPathSteps =
-    recommendedCourses.length + MIDDLEGAME_CHALLENGES.length + ENDGAME_CHALLENGES.length;
-  const totalPathDone = openingDoneCount + mgDoneCount + egDoneCount;
+    OPENING_LEARNING_TRACKS.length +
+    ALL_OPENING_PLANS.length +
+    MIDDLEGAME_CHALLENGES.length +
+    ENDGAME_CHALLENGES.length;
+  const totalPathDone =
+    trackOpeningDoneCount + openingPlansDoneCount + generalMgDoneCount + egDoneCount;
   const overallPct = Math.round((totalPathDone / Math.max(1, totalPathSteps)) * 100);
 
   // =========================================================================
   // SUB-VIEW 2: INTERACTIVE MIDDLEGAME TRAINER (SPLIT-SCREEN)
   // =========================================================================
-  if (activeChallenge && activeMgIdx !== null) {
+  if (activeChallenge && activeSiblingIdx >= 0) {
     const showLearnArrow =
       mgMode === 'learn' &&
       settings.arrowsMode !== 'off' &&
@@ -507,7 +615,12 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
       ? [{ from: expectedHintSquares.from, to: expectedHintSquares.to, color: '#2dd4bf' }]
       : [];
 
-    const pct = Math.round((mgDoneCount / MIDDLEGAME_CHALLENGES.length) * 100);
+    const siblingDoneCount = activeSiblingList.filter((c) => completedMgSet.has(c.id)).length;
+    const pct = Math.round((siblingDoneCount / Math.max(1, activeSiblingList.length)) * 100);
+    const activeTrackCourse = activePlanEntry ? courseMap.get(activePlanEntry.plan.courseId) : null;
+    const nextSibling = activeSiblingList[(activeSiblingIdx + 1) % activeSiblingList.length];
+    const prevSibling =
+      activeSiblingList[(activeSiblingIdx - 1 + activeSiblingList.length) % activeSiblingList.length];
 
     return (
       <div className="w-full pb-8">
@@ -544,6 +657,7 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
               showEvalBar={settings.showEvalBar}
               evalCp={evalCp}
               evalMate={evalMate}
+              language={lang}
               onMove={handleBoardMove}
             />
             <CapturedBar
@@ -563,7 +677,7 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
                   type="button"
                   onClick={() => {
                     clearPending();
-                    setActiveMgIdx(null);
+                    setActiveMgId(null);
                   }}
                   className="cr-soft-btn h-8 px-3 rounded-lg font-nunito font-bold text-xs flex items-center gap-1.5"
                 >
@@ -579,13 +693,13 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
                     className="cr-soft-btn h-7 px-2.5 rounded-lg text-[11px] font-nunito font-bold flex items-center gap-1"
                   >
                     <List className="w-3.5 h-3.5 text-zinc-400" />
-                    #{activeMgIdx + 1}/{MIDDLEGAME_CHALLENGES.length}
+                    #{activeSiblingIdx + 1}/{activeSiblingList.length}
                     <ChevronDown className="w-3 h-3 text-zinc-400" />
                   </button>
                 </div>
               </div>
 
-              {/* Clean 3-Mode Dock matching Opening Trainer */}
+              {/* Clean 3-Mode Dock matching Opening & Endgame Trainer */}
               <div className="grid grid-cols-3 gap-1.5">
                 {(
                   [
@@ -615,7 +729,7 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
                     <button
                       key={m.id}
                       type="button"
-                      onClick={() => openMiddlegameDrill(activeMgIdx, m.id)}
+                      onClick={() => openMiddlegameById(activeChallenge.id, m.id)}
                       className={`h-9 rounded-lg border font-nunito font-bold text-xs flex items-center justify-center gap-1.5 transition ${
                         active
                           ? m.activeCls
@@ -629,21 +743,32 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
                 })}
               </div>
 
-              {/* Collapsible 42-Module Middlegame Picker */}
+              {/* Opening-to-Middlegame origin strip when training an opening continuation plan */}
+              {activePlanEntry && (
+                <div className="px-2.5 py-1.5 rounded-lg bg-[#0d0d10] border border-zinc-800/80 text-[11px] font-mono text-zinc-400 truncate">
+                  <span className="text-violet-400 font-bold mr-1.5">
+                    {activeTrackCourse?.title ?? activePlanEntry.plan.courseId}:
+                  </span>
+                  {formatOpeningMovesPgn(activePlanEntry.plan.openingMoves)}
+                </div>
+              )}
+
+              {/* Collapsible Module Picker */}
               {showMgDrawer && (
                 <div className="max-h-52 overflow-y-auto space-y-1 p-2 rounded-xl bg-[#0e0e11] border border-zinc-800">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 px-1 mb-1">
-                    {t('Pilih Modul Middlegame', 'Choose Middlegame Module')} ({mgDoneCount}/
-                    {MIDDLEGAME_CHALLENGES.length} {t('selesai', 'completed')})
+                    {activeTrackCourse
+                      ? `${activeTrackCourse.title} · Middlegame (${siblingDoneCount}/${activeSiblingList.length})`
+                      : `${t('Pilih Modul Middlegame', 'Choose Middlegame Module')} (${siblingDoneCount}/${activeSiblingList.length})`}
                   </p>
-                  {localizedMiddlegames.map((mg, idx) => {
-                    const done = (progress.completedMiddlegames ?? []).includes(mg.id);
-                    const active = idx === activeMgIdx;
+                  {activeSiblingList.map((mg, idx) => {
+                    const done = completedMgSet.has(mg.id);
+                    const active = mg.id === activeChallenge.id;
                     return (
                       <button
                         key={mg.id}
                         type="button"
-                        onClick={() => openMiddlegameDrill(idx)}
+                        onClick={() => openMiddlegameById(mg.id)}
                         className={`w-full text-left px-2.5 py-2 rounded-lg flex items-center justify-between gap-2 transition ${
                           active
                             ? 'bg-violet-600/20 border border-violet-500/60 text-white'
@@ -689,7 +814,9 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
                 >
                   <div className="flex items-center justify-between gap-2 mb-1">
                     <span className="font-nunito font-black text-[11px] uppercase tracking-wider text-violet-700">
-                      {translateMiddlegameCategory(activeChallenge.category, lang)} · {activeChallenge.rating} Elo
+                      {activeTrackCourse
+                        ? `${activeTrackCourse.title} · ${activeChallenge.rating} Elo`
+                        : `${translateMiddlegameCategory(activeChallenge.category, lang)} · ${activeChallenge.rating} Elo`}
                     </span>
                     <span
                       className={`px-1.5 py-0.5 rounded font-mono text-[10px] font-bold uppercase ${
@@ -739,7 +866,7 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
                         <>
                           <button
                             type="button"
-                            onClick={() => openMiddlegameDrill(activeMgIdx, 'practice')}
+                            onClick={() => openMiddlegameById(activeChallenge.id, 'practice')}
                             className="flex-1 py-2 px-3 rounded-lg bg-[#81b64c] hover:bg-[#73a443] text-zinc-950 font-nunito font-extrabold text-xs inline-flex items-center justify-center gap-1.5"
                           >
                             <Target className="w-3.5 h-3.5" />
@@ -747,9 +874,7 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
                           </button>
                           <button
                             type="button"
-                            onClick={() =>
-                              openMiddlegameDrill((activeMgIdx + 1) % MIDDLEGAME_CHALLENGES.length, 'learn')
-                            }
+                            onClick={() => openMiddlegameById(nextSibling.id, 'learn')}
                             className="py-2 px-3 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white font-nunito font-bold text-xs"
                           >
                             {t('Berikutnya →', 'Next →')}
@@ -759,9 +884,7 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
                         <>
                           <button
                             type="button"
-                            onClick={() =>
-                              openMiddlegameDrill((activeMgIdx + 1) % MIDDLEGAME_CHALLENGES.length)
-                            }
+                            onClick={() => openMiddlegameById(nextSibling.id)}
                             className="flex-1 py-2 px-3 rounded-lg bg-violet-600 hover:bg-violet-700 text-white font-nunito font-bold text-xs"
                           >
                             {t('Berikutnya →', 'Next →')}
@@ -793,7 +916,7 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
             </div>
 
             {/* Move History */}
-            <div className="flex-1 min-h-[120px] flex flex-col">
+            <div className="flex-1 min-h-[110px] flex flex-col">
               <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 mb-1.5 px-0.5">
                 {t('Riwayat Langkah', 'Move History')} ({moveHistory.length} ply)
               </span>
@@ -843,7 +966,7 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
                 ) : null}
                 <button
                   type="button"
-                  onClick={() => openMiddlegameDrill(activeMgIdx, mgMode)}
+                  onClick={() => openMiddlegameById(activeChallenge.id, mgMode)}
                   className="cr-soft-btn h-11 px-3 rounded-xl font-nunito font-bold text-xs flex items-center gap-1.5"
                 >
                   <RotateCcw className="w-4 h-4" />
@@ -854,12 +977,7 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
               <div className="inline-flex h-11 rounded-xl overflow-hidden cr-soft-btn divide-x divide-zinc-800/80 shrink-0">
                 <button
                   type="button"
-                  onClick={() =>
-                    openMiddlegameDrill(
-                      (activeMgIdx - 1 + MIDDLEGAME_CHALLENGES.length) %
-                        MIDDLEGAME_CHALLENGES.length
-                    )
-                  }
+                  onClick={() => openMiddlegameById(prevSibling.id)}
                   className="w-10 h-11 flex items-center justify-center hover:bg-[#26262b]"
                   aria-label={t('Sebelumnya', 'Previous')}
                 >
@@ -867,9 +985,7 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() =>
-                    openMiddlegameDrill((activeMgIdx + 1) % MIDDLEGAME_CHALLENGES.length)
-                  }
+                  onClick={() => openMiddlegameById(nextSibling.id)}
                   className="w-10 h-11 flex items-center justify-center hover:bg-[#26262b]"
                   aria-label={t('Berikutnya', 'Next')}
                 >
@@ -894,11 +1010,27 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
   }
 
   // =========================================================================
-  // SUB-VIEW 1: STRUCTURED 3-STAGE LEARNING PATH (OPENING -> MIDDLEGAME -> ENDGAME)
+  // SUB-VIEW 1: CONNECTED OPENING -> MIDDLEGAME -> ENDGAME LEARNING PATH
   // =========================================================================
+  const activeTrack =
+    getTrackByCourseId(selectedTrackId) ?? OPENING_LEARNING_TRACKS[0];
+  const activeTrackCourse = courseMap.get(activeTrack.courseId);
+  const activeTrackLearnedLines = activeTrackCourse
+    ? activeTrackCourse.lines.filter(
+        (l) => progress.learnedLines[lineKey(activeTrackCourse.id, l.id)]
+      ).length
+    : 0;
+  const activeTrackOpeningPct = activeTrackCourse
+    ? Math.round((activeTrackLearnedLines / Math.max(1, activeTrackCourse.lines.length)) * 100)
+    : 0;
+  const activeTrackPlansDone = activeTrack.plans.filter((p) => completedMgSet.has(p.id)).length;
+  const activeTrackEndgamesDone = activeTrack.endgameIds.filter((id) =>
+    completedEgSet.has(id)
+  ).length;
+
   return (
     <div className="max-w-[1260px] mx-auto px-3 sm:px-8 pt-5 sm:pt-8 pb-10 sm:pb-12 space-y-6 sm:space-y-7">
-      {/* Clean Heading — Zero Subtext */}
+      {/* Clean Heading + Overall Progress */}
       <div className="text-center max-w-2xl mx-auto space-y-3">
         <h1 className="font-nunito text-2xl sm:text-[42px] font-extrabold tracking-tight text-white">
           {t('Jalur Belajar Catur', 'Chess Learning Path')}
@@ -919,44 +1051,44 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
         </div>
       </div>
 
-      {/* 3-Stage Progressive Selector: Tahap 1 Pembukaan -> Tahap 2 Middlegame -> Tahap 3 Endgame */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+      {/* Top Navigation Switcher: Opening Tracks (Connected) | General Middlegame | General Endgame */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3">
         {(
           [
             {
-              id: 1 as const,
+              id: 'tracks' as const,
               piece: 'pawn' as NavChessIconName,
-              step: t('TAHAP 1', 'STAGE 1'),
-              title: t('Pembukaan', 'Openings'),
-              done: openingDoneCount,
-              total: recommendedCourses.length,
+              step: t('JALUR TERHUBUNG', 'CONNECTED PATHS'),
+              title: t('Jalur Opening → Endgame', 'Opening → Endgame Tracks'),
+              done: trackOpeningDoneCount + openingPlansDoneCount,
+              total: OPENING_LEARNING_TRACKS.length + ALL_OPENING_PLANS.length,
             },
             {
-              id: 2 as const,
+              id: 'middlegames' as const,
               piece: 'knight' as NavChessIconName,
-              step: t('TAHAP 2', 'STAGE 2'),
-              title: 'Middlegame',
-              done: mgDoneCount,
+              step: t('TAKTIK & POLA', 'TACTICS & PATTERNS'),
+              title: t('Middlegame Umum', 'General Middlegames'),
+              done: generalMgDoneCount,
               total: MIDDLEGAME_CHALLENGES.length,
             },
             {
-              id: 3 as const,
+              id: 'endgames' as const,
               piece: 'king' as NavChessIconName,
-              step: t('TAHAP 3', 'STAGE 3'),
-              title: 'Endgame',
+              step: t('FUNDAMENTAL', 'FUNDAMENTALS'),
+              title: t('Semua Endgame', 'All Endgames'),
               done: egDoneCount,
               total: ENDGAME_CHALLENGES.length,
             },
-          ]
-        ).map((st) => {
-          const active = stage === st.id;
-          const pct = Math.round((st.done / Math.max(1, st.total)) * 100);
+          ] as const
+        ).map((tab) => {
+          const active = viewTab === tab.id;
+          const pct = Math.round((tab.done / Math.max(1, tab.total)) * 100);
           return (
             <button
-              key={st.id}
+              key={tab.id}
               type="button"
-              onClick={() => setStage(st.id)}
-              className={`rounded-xl p-4 text-left border transition space-y-2.5 ${
+              onClick={() => setViewTab(tab.id)}
+              className={`rounded-xl p-3.5 sm:p-4 text-left border transition space-y-2 ${
                 active
                   ? 'bg-[#1a1a20] border-violet-500/80 shadow-md'
                   : 'cr-card hover:border-zinc-700'
@@ -964,15 +1096,15 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
             >
               <div className="flex items-center justify-between">
                 <span className="font-mono text-[11px] font-bold text-zinc-400 flex items-center gap-1.5">
-                  <NavChessIcon name={st.piece} className="w-4 h-4 text-zinc-300 shrink-0" />
-                  {st.step}
+                  <NavChessIcon name={tab.piece} className="w-4 h-4 text-zinc-300 shrink-0" />
+                  {tab.step}
                 </span>
                 <span className="font-mono text-xs font-bold text-zinc-300 tabular-nums">
-                  {st.done}/{st.total}
+                  {tab.done}/{tab.total}
                 </span>
               </div>
-              <p className="font-nunito font-extrabold text-lg text-white leading-none">
-                {st.title}
+              <p className="font-nunito font-extrabold text-base sm:text-lg text-white leading-tight">
+                {tab.title}
               </p>
               <div className="h-1 w-full rounded-full bg-zinc-800 overflow-hidden">
                 <div
@@ -986,94 +1118,281 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
       </div>
 
       {/* =================================================================
-          STAGE 1: OPENING CURRICULUM
+          TAB 1 (DEFAULT): CONNECTED OPENING -> MIDDLEGAME -> ENDGAME TRACKS
       ================================================================= */}
-      {stage === 1 && (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="font-nunito font-extrabold text-lg text-white">
-              {t('Tahap 1 · Kurikulum Pembukaan Inti', 'Stage 1 · Core Opening Curriculum')}
-            </h2>
-            <button
-              type="button"
-              onClick={() => setStage(2)}
-              className="cr-soft-btn h-9 px-3.5 rounded-xl font-nunito font-bold text-xs flex items-center gap-1.5"
-            >
-              {t('Lanjut ke Middlegame', 'Continue to Middlegame')} <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
+      {viewTab === 'tracks' && (
+        <div className="space-y-6">
+          {/* 12 Opening Track Pills */}
+          <div className="flex flex-wrap gap-2">
+            {OPENING_LEARNING_TRACKS.map((tr) => {
+              const c = courseMap.get(tr.courseId);
+              if (!c) return null;
+              const isSelected = tr.courseId === activeTrack.courseId;
+              const plansDone = tr.plans.filter((p) => completedMgSet.has(p.id)).length;
+              const egsDone = tr.endgameIds.filter((id) => completedEgSet.has(id)).length;
+              const opStarted = c.lines.some((l) => progress.learnedLines[lineKey(c.id, l.id)]) ? 1 : 0;
+              const stepDone = opStarted + plansDone + egsDone;
+              const stepTotal = 1 + tr.plans.length + tr.endgameIds.length;
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {recommendedCourses.map((course, idx) => {
-              const learned = course.lines.filter(
-                (l) => progress.learnedLines[lineKey(course.id, l.id)]
-              ).length;
-              const pct = Math.round((learned / Math.max(1, course.lines.length)) * 100);
               return (
                 <button
-                  key={course.id}
+                  key={tr.courseId}
                   type="button"
-                  onClick={() => onSelectCourse(course)}
-                  className="cr-card group rounded-xl p-2.5 flex gap-3.5 text-left"
+                  onClick={() => setSelectedTrackId(tr.courseId)}
+                  className={`h-10 px-3 sm:px-3.5 rounded-xl border text-xs font-nunito font-bold flex items-center gap-2 transition ${
+                    isSelected
+                      ? 'bg-[#222229] border-violet-500 text-white shadow-sm'
+                      : 'bg-[#141418] border-zinc-800/90 text-zinc-400 hover:text-zinc-100 hover:border-zinc-700'
+                  }`}
                 >
-                  <div className="size-28 sm:size-32 shrink-0">
-                    <MiniBoard
-                      fen={course.previewFen}
-                      orientation={course.color}
-                      theme={settings.boardTheme}
-                      pieceStyle={settings.pieceStyle}
-                    />
-                  </div>
-                  <div className="flex-1 min-w-0 flex flex-col justify-between py-0.5 pr-1">
-                    <div>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-[11px] text-zinc-400">
-                          #{idx + 1} · {course.eco} · {translateColor(course.color, lang)}
-                        </span>
-                        {learned > 0 && (
-                          <span
-                            title={t('Selesai', 'Completed')}
-                            className="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0"
-                          >
-                            <Check className="w-3 h-3" />
-                          </span>
-                        )}
-                      </div>
-                      <h3 className="font-nunito font-extrabold text-base text-white group-hover:text-violet-300 transition-colors mt-1 truncate">
-                        {course.title}
-                      </h3>
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <div className="h-1 w-full rounded-full bg-zinc-800 overflow-hidden">
-                        <div className="h-full bg-violet-500" style={{ width: `${pct}%` }} />
-                      </div>
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-mono text-zinc-400">
-                          {learned}/{course.lines.length} {t('line', 'lines')}
-                        </span>
-                        <span className="font-nunito font-bold text-zinc-200 group-hover:text-white inline-flex items-center gap-1">
-                          {t('Latih', 'Train')} <ArrowRight className="w-3 h-3" />
-                        </span>
-                      </div>
-                    </div>
-                  </div>
+                  <span
+                    className={`w-2.5 h-2.5 rounded-full border shrink-0 ${
+                      c.color === 'w'
+                        ? 'bg-zinc-100 border-zinc-400'
+                        : 'bg-zinc-900 border-zinc-500'
+                    }`}
+                  />
+                  <span className="truncate">{c.title}</span>
+                  <span className="font-mono text-[10px] text-zinc-500 tabular-nums">
+                    {stepDone}/{stepTotal}
+                  </span>
                 </button>
               );
             })}
           </div>
+
+          {/* Connected 3-Step Vertical Roadmap for the Selected Opening */}
+          {activeTrackCourse && (
+            <div className="space-y-6">
+              {/* STEP 1: OPENING */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <span className="size-7 rounded-lg bg-violet-600/20 border border-violet-500/50 text-violet-300 font-mono text-xs font-black flex items-center justify-center shrink-0">
+                      1
+                    </span>
+                    <h2 className="font-nunito font-extrabold text-base sm:text-lg text-white">
+                      {t('Pembukaan', 'Opening')} · {activeTrackCourse.title}
+                    </h2>
+                  </div>
+                  <span className="font-mono text-xs text-zinc-400 tabular-nums">
+                    {activeTrackLearnedLines}/{activeTrackCourse.lines.length} {t('line', 'lines')}
+                  </span>
+                </div>
+
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => onSelectCourse(activeTrackCourse)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onSelectCourse(activeTrackCourse);
+                    }
+                  }}
+                  className="cr-card group rounded-xl p-3 sm:p-4 flex flex-col sm:flex-row gap-4 items-start sm:items-center cursor-pointer"
+                >
+                  <div className="size-28 sm:size-32 shrink-0">
+                    <MiniBoard
+                      fen={activeTrackCourse.previewFen}
+                      orientation={activeTrackCourse.color}
+                      theme={settings.boardTheme}
+                      pieceStyle={settings.pieceStyle}
+                    />
+                  </div>
+                  <div className="flex-1 min-w-0 space-y-2.5 w-full">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="cr-badge-crimson h-4 px-1.5 rounded text-[9px] font-black uppercase inline-flex items-center tracking-wide">
+                        {activeTrackCourse.eco}
+                      </span>
+                      <span className="font-nunito text-xs font-bold text-zinc-300">
+                        {translateColor(activeTrackCourse.color, lang)}
+                      </span>
+                    </div>
+                    <h3 className="font-nunito font-extrabold text-lg sm:text-xl text-white group-hover:text-violet-300 transition-colors">
+                      {activeTrackCourse.title}
+                    </h3>
+                    <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
+                      {isEn ? activeTrack.summaryEn : activeTrack.summaryId}
+                    </p>
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+                      <div className="flex-1 max-w-xs space-y-1">
+                        <div className="h-1.5 w-full rounded-full bg-zinc-800 overflow-hidden">
+                          <div
+                            className="h-full bg-violet-500 transition-all duration-300"
+                            style={{ width: `${activeTrackOpeningPct}%` }}
+                          />
+                        </div>
+                      </div>
+                      <span className="px-4 h-9 rounded-lg bg-[#81b64c] group-hover:bg-[#73a443] text-zinc-950 font-nunito font-black text-xs inline-flex items-center justify-center gap-1.5 shrink-0">
+                        {activeTrackLearnedLines > 0
+                          ? t('Lanjutkan Opening', 'Continue Opening')
+                          : t('Latih Opening', 'Train Opening')}{' '}
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* STEP 2: MIDDLEGAME CONTINUATIONS FROM THIS OPENING */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <span className="size-7 rounded-lg bg-emerald-600/20 border border-emerald-500/50 text-emerald-300 font-mono text-xs font-black flex items-center justify-center shrink-0">
+                      2
+                    </span>
+                    <h2 className="font-nunito font-extrabold text-base sm:text-lg text-white">
+                      {t(
+                        `Lanjutan Middlegame · ${activeTrackCourse.title}`,
+                        `Middlegame Plans · ${activeTrackCourse.title}`
+                      )}
+                    </h2>
+                  </div>
+                  <span className="font-mono text-xs text-zinc-400 tabular-nums">
+                    {activeTrackPlansDone}/{activeTrack.plans.length} {t('selesai', 'completed')}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-3.5">
+                  {activeTrack.plans.map((plan, idx) => {
+                    const ch =
+                      localizedPlanChallenges.get(plan.id)?.challenge ??
+                      buildOpeningPlanChallenge(plan, lang);
+                    const done = completedMgSet.has(plan.id);
+                    return (
+                      <button
+                        key={plan.id}
+                        type="button"
+                        onClick={() => openMiddlegameById(plan.id)}
+                        className="cr-card group rounded-xl p-3 flex flex-col justify-between gap-3 text-left"
+                      >
+                        <div className="flex gap-3 items-start">
+                          <div className="size-24 shrink-0">
+                            <MiniBoard
+                              fen={ch.fen}
+                              orientation={plan.color}
+                              theme={settings.boardTheme}
+                              pieceStyle={settings.pieceStyle}
+                            />
+                          </div>
+                          <div className="flex-1 min-w-0 space-y-1">
+                            <div className="flex items-center justify-between gap-1.5">
+                              <span className="font-mono text-[10px] font-bold text-emerald-400 uppercase">
+                                {t(`Rencana #${idx + 1}`, `Plan #${idx + 1}`)} · {plan.rating} Elo
+                              </span>
+                              {done && (
+                                <span className="w-4.5 h-4.5 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
+                                  <Check className="w-3 h-3" />
+                                </span>
+                              )}
+                            </div>
+                            <h3 className="font-nunito font-extrabold text-sm text-zinc-100 group-hover:text-white leading-snug line-clamp-2">
+                              {ch.title}
+                            </h3>
+                            <p className="text-[11px] font-mono text-zinc-500 line-clamp-2">
+                              {formatOpeningMovesPgn(plan.openingMoves)}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center justify-between pt-1.5 border-t border-zinc-800/70 text-xs">
+                          <span className="text-zinc-500 font-mono text-[11px]">
+                            {t('Belajar · Latihan · Arena', 'Learn · Practice · Arena')}
+                          </span>
+                          <span className="font-nunito font-bold text-zinc-200 group-hover:text-white inline-flex items-center gap-1">
+                            {done ? t('Ulangi', 'Review') : t('Latih', 'Train')}{' '}
+                            <ArrowRight className="w-3 h-3" />
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* STEP 3: TYPICAL ENDGAMES FROM THIS STRUCTURE */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <span className="size-7 rounded-lg bg-amber-500/20 border border-amber-500/50 text-amber-300 font-mono text-xs font-black flex items-center justify-center shrink-0">
+                      3
+                    </span>
+                    <h2 className="font-nunito font-extrabold text-base sm:text-lg text-white">
+                      {t(
+                        `Endgame Khas · ${activeTrackCourse.title}`,
+                        `Typical Endgames · ${activeTrackCourse.title}`
+                      )}
+                    </h2>
+                  </div>
+                  <span className="font-mono text-xs text-zinc-400 tabular-nums">
+                    {activeTrackEndgamesDone}/{activeTrack.endgameIds.length}{' '}
+                    {t('selesai', 'completed')}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+                  {activeTrack.endgameIds.map((egId) => {
+                    const eg = endgameMap.get(egId);
+                    if (!eg) return null;
+                    const done = completedEgSet.has(eg.id);
+                    return (
+                      <button
+                        key={eg.id}
+                        type="button"
+                        onClick={() =>
+                          onOpenEndgame ? onOpenEndgame(eg.id) : onNavigate('endgames')
+                        }
+                        className="cr-card group rounded-xl p-2.5 flex gap-3 text-left"
+                      >
+                        <div className="size-24 shrink-0">
+                          <MiniBoard
+                            fen={eg.fen}
+                            orientation={eg.color}
+                            theme={settings.boardTheme}
+                            pieceStyle={settings.pieceStyle}
+                          />
+                        </div>
+                        <div className="flex-1 min-w-0 flex flex-col justify-between py-0.5">
+                          <div>
+                            <div className="flex items-center justify-between gap-1.5">
+                              <span className="font-mono text-[11px] text-zinc-400">
+                                {eg.rating} Elo · {translateEndgameCategory(eg.category, lang)}
+                              </span>
+                              {done && (
+                                <span className="w-4.5 h-4.5 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
+                                  <Check className="w-3 h-3" />
+                                </span>
+                              )}
+                            </div>
+                            <p className="font-nunito font-extrabold text-sm text-zinc-100 group-hover:text-white mt-1 line-clamp-2 leading-snug">
+                              {eg.title}
+                            </p>
+                          </div>
+                          <span className="font-nunito font-bold text-xs text-zinc-400 group-hover:text-white inline-flex items-center gap-1">
+                            {done ? t('Selesai', 'Completed') : t('Latih', 'Train')}{' '}
+                            <ArrowRight className="w-3 h-3" />
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
       {/* =================================================================
-          STAGE 2: MIDDLEGAME CURRICULUM (18 INTERACTIVE DRILLS + SPARRING)
+          TAB 2: GENERAL MIDDLEGAME DRILLS (42 TACTICAL & POSITIONAL DRILLS)
       ================================================================= */}
-      {stage === 2 && (
+      {viewTab === 'middlegames' && (
         <div className="space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-3">
               <h2 className="font-nunito font-extrabold text-lg text-white">
-                {t('Tahap 2 · Latihan Middlegame', 'Stage 2 · Middlegame Training')} ({mgDoneCount}/{MIDDLEGAME_CHALLENGES.length})
+                {t('Middlegame Umum', 'General Middlegames')} ({generalMgDoneCount}/
+                {MIDDLEGAME_CHALLENGES.length})
               </h2>
               <span className="px-2.5 py-0.5 rounded-lg bg-[#1c1c20] border border-zinc-800 font-mono text-xs font-bold text-zinc-200">
                 {progress.middlegameRating ?? 800} Elo
@@ -1089,10 +1408,11 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => setStage(3)}
+                onClick={() => setViewTab('endgames')}
                 className="cr-soft-btn h-9 px-3.5 rounded-xl font-nunito font-bold text-xs flex items-center gap-1.5"
               >
-                {t('Lanjut ke Endgame', 'Continue to Endgame')} <ArrowRight className="w-3.5 h-3.5" />
+                {t('Lanjut ke Endgame', 'Continue to Endgame')}{' '}
+                <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>
           </div>
@@ -1130,22 +1450,23 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
 
           {MG_CATEGORIES.filter((cat) => mgCategoryFilter === 'all' || mgCategoryFilter === cat).map(
             (cat) => {
-              const items = localizedMiddlegames.map((c, idx) => ({ c, idx }))
-                .filter(({ c }) => c.category === cat)
-                .sort((a, b) => a.c.rating - b.c.rating);
+              const items = localizedMiddlegames
+                .filter((c) => c.category === cat)
+                .sort((a, b) => a.rating - b.rating);
               return (
                 <div key={cat} className="space-y-3">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-400 px-0.5">
-                    {translateMiddlegameCategory(cat, lang)} · {items.length} {t('posisi', 'positions')}
+                    {translateMiddlegameCategory(cat, lang)} · {items.length}{' '}
+                    {t('posisi', 'positions')}
                   </h3>
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                    {items.map(({ c, idx }) => {
-                      const done = (progress.completedMiddlegames ?? []).includes(c.id);
+                    {items.map((c) => {
+                      const done = completedMgSet.has(c.id);
                       return (
                         <button
                           key={c.id}
                           type="button"
-                          onClick={() => openMiddlegameDrill(idx)}
+                          onClick={() => openMiddlegameById(c.id)}
                           className="cr-card group rounded-xl p-2.5 flex gap-3 text-left"
                         >
                           <div className="size-24 shrink-0">
@@ -1176,7 +1497,8 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
                               </p>
                             </div>
                             <span className="font-nunito font-bold text-xs text-zinc-400 group-hover:text-white inline-flex items-center gap-1">
-                              {done ? t('Selesai', 'Completed') : t('Mainkan', 'Play')} <ArrowRight className="w-3 h-3" />
+                              {done ? t('Selesai', 'Completed') : t('Mainkan', 'Play')}{' '}
+                              <ArrowRight className="w-3 h-3" />
                             </span>
                           </div>
                         </button>
@@ -1191,14 +1513,14 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
       )}
 
       {/* =================================================================
-          STAGE 3: ENDGAME CURRICULUM (16 CHALLENGES -> ENDGAME ARENA)
+          TAB 3: ALL ENDGAME FUNDAMENTALS (32 CHALLENGES)
       ================================================================= */}
-      {stage === 3 && (
+      {viewTab === 'endgames' && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-3">
               <h2 className="font-nunito font-extrabold text-lg text-white">
-                {t('Tahap 3 · Kurikulum Endgame', 'Stage 3 · Endgame Curriculum')} ({egDoneCount}/{ENDGAME_CHALLENGES.length})
+                {t('Semua Endgame', 'All Endgames')} ({egDoneCount}/{ENDGAME_CHALLENGES.length})
               </h2>
               <span className="px-2.5 py-0.5 rounded-lg bg-[#1c1c20] border border-zinc-800 font-mono text-xs font-bold text-zinc-200">
                 {progress.endgameRating} Elo
@@ -1209,7 +1531,8 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
               onClick={() => onNavigate('endgames')}
               className="cr-violet-btn h-9 px-4 rounded-xl font-nunito font-bold text-xs flex items-center gap-1.5"
             >
-              {t('Buka Endgame Trainer', 'Open Endgame Trainer')} <ArrowRight className="w-3.5 h-3.5" />
+              {t('Buka Endgame Trainer', 'Open Endgame Trainer')}{' '}
+              <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
 
@@ -1249,48 +1572,49 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
               .filter((eg) => egCategoryFilter === 'all' || eg.category === egCategoryFilter)
               .sort((a, b) => a.rating - b.rating)
               .map((eg) => {
-              const done = progress.completedEndgames.includes(eg.id);
-              return (
-                <button
-                  key={eg.id}
-                  type="button"
-                  onClick={() => (onOpenEndgame ? onOpenEndgame(eg.id) : onNavigate('endgames'))}
-                  className="cr-card group rounded-xl p-2.5 flex gap-3 text-left"
-                >
-                  <div className="size-24 shrink-0">
-                    <MiniBoard
-                      fen={eg.fen}
-                      orientation={eg.color}
-                      theme={settings.boardTheme}
-                      pieceStyle={settings.pieceStyle}
-                    />
-                  </div>
-                  <div className="flex-1 min-w-0 flex flex-col justify-between py-0.5">
-                    <div>
-                      <div className="flex items-center justify-between gap-1.5">
-                        <span className="font-mono text-[11px] text-zinc-400">
-                          {eg.rating} Elo · {translateEndgameCategory(eg.category, lang)}
-                        </span>
-                        {done && (
-                          <span
-                            title={t('Selesai', 'Completed')}
-                            className="w-4.5 h-4.5 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0"
-                          >
-                            <Check className="w-3 h-3" />
-                          </span>
-                        )}
-                      </div>
-                      <p className="font-nunito font-extrabold text-sm text-zinc-100 group-hover:text-white mt-1 line-clamp-2 leading-snug">
-                        {eg.title}
-                      </p>
+                const done = completedEgSet.has(eg.id);
+                return (
+                  <button
+                    key={eg.id}
+                    type="button"
+                    onClick={() => (onOpenEndgame ? onOpenEndgame(eg.id) : onNavigate('endgames'))}
+                    className="cr-card group rounded-xl p-2.5 flex gap-3 text-left"
+                  >
+                    <div className="size-24 shrink-0">
+                      <MiniBoard
+                        fen={eg.fen}
+                        orientation={eg.color}
+                        theme={settings.boardTheme}
+                        pieceStyle={settings.pieceStyle}
+                      />
                     </div>
-                    <span className="font-nunito font-bold text-xs text-zinc-400 group-hover:text-white inline-flex items-center gap-1">
-                      {done ? t('Selesai', 'Completed') : t('Mainkan', 'Play')} <ArrowRight className="w-3 h-3" />
-                    </span>
-                  </div>
-                </button>
-              );
-            })}
+                    <div className="flex-1 min-w-0 flex flex-col justify-between py-0.5">
+                      <div>
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span className="font-mono text-[11px] text-zinc-400">
+                            {eg.rating} Elo · {translateEndgameCategory(eg.category, lang)}
+                          </span>
+                          {done && (
+                            <span
+                              title={t('Selesai', 'Completed')}
+                              className="w-4.5 h-4.5 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0"
+                            >
+                              <Check className="w-3 h-3" />
+                            </span>
+                          )}
+                        </div>
+                        <p className="font-nunito font-extrabold text-sm text-zinc-100 group-hover:text-white mt-1 line-clamp-2 leading-snug">
+                          {eg.title}
+                        </p>
+                      </div>
+                      <span className="font-nunito font-bold text-xs text-zinc-400 group-hover:text-white inline-flex items-center gap-1">
+                        {done ? t('Selesai', 'Completed') : t('Mainkan', 'Play')}{' '}
+                        <ArrowRight className="w-3 h-3" />
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
           </div>
         </div>
       )}

@@ -24,6 +24,11 @@ import { ChessBoard, MiniBoard } from './ChessBoard';
 import { ChessPieceSvg } from './ChessPieces';
 import { NavChessIcon } from './NavIcons';
 import { MIDDLEGAME_CHALLENGES } from '../data/middlegames';
+import {
+  ALL_OPENING_PLANS,
+  computeOpeningPlanFen,
+  getTrackByCourseId,
+} from '../data/openingMiddlegames';
 import { getSavedChessComUser, lineKey } from '../lib/storage';
 import { computePreviewFen, parsePgnToLines } from '../lib/pgnParser';
 import { translateColor, translateCourseCategory, translateDifficulty } from '../lib/i18n';
@@ -107,14 +112,39 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
     return inProgress ?? courses[0];
   }, [courses, progress.learnedLines]);
 
-  // Featured next unsolved Middlegame puzzle
+  // Featured next unsolved Middlegame (prioritize continuation plan of the user's featured opening!)
   const featuredMiddlegame = useMemo(() => {
     const done = new Set(progress.completedMiddlegames ?? []);
-    return MIDDLEGAME_CHALLENGES.find((m) => !done.has(m.id)) ?? MIDDLEGAME_CHALLENGES[0];
-  }, [progress.completedMiddlegames]);
+    const track = featuredCourse ? getTrackByCourseId(featuredCourse.id) : undefined;
+    if (track) {
+      const nextPlan = track.plans.find((p) => !done.has(p.id));
+      if (nextPlan) {
+        return {
+          id: nextPlan.id,
+          fen: computeOpeningPlanFen(nextPlan),
+          color: nextPlan.color,
+        };
+      }
+    }
+    const nextGeneral =
+      MIDDLEGAME_CHALLENGES.find((m) => !done.has(m.id)) ?? MIDDLEGAME_CHALLENGES[0];
+    return {
+      id: nextGeneral.id,
+      fen: nextGeneral.fen,
+      color: nextGeneral.color,
+    };
+  }, [progress.completedMiddlegames, featuredCourse]);
 
-  const mgDoneCount = (progress.completedMiddlegames ?? []).length;
-  const mgPct = Math.round((mgDoneCount / MIDDLEGAME_CHALLENGES.length) * 100);
+  const allMiddlegameIds = useMemo(
+    () => new Set([...ALL_OPENING_PLANS.map((p) => p.id), ...MIDDLEGAME_CHALLENGES.map((m) => m.id)]),
+    []
+  );
+  const mgTotalCount = allMiddlegameIds.size;
+  const mgDoneCount = useMemo(
+    () => (progress.completedMiddlegames ?? []).filter((id) => allMiddlegameIds.has(id)).length,
+    [progress.completedMiddlegames, allMiddlegameIds]
+  );
+  const mgPct = Math.round((mgDoneCount / Math.max(1, mgTotalCount)) * 100);
   const featuredLearnedCount = featuredCourse
     ? featuredCourse.lines.filter((l) => progress.learnedLines[lineKey(featuredCourse.id, l.id)]).length
     : 0;
@@ -464,7 +494,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                   Middlegame
                 </span>
                 <span className="font-mono font-bold text-zinc-400 tabular-nums shrink-0">
-                  {progress.middlegameRating ?? 800} Elo · {mgDoneCount}/{MIDDLEGAME_CHALLENGES.length}
+                  {progress.middlegameRating ?? 800} Elo · {mgDoneCount}/{mgTotalCount}
                 </span>
               </div>
               <div className="h-1.5 w-full rounded-full bg-zinc-800 overflow-hidden">
