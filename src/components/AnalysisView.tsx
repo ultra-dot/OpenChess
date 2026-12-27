@@ -941,12 +941,12 @@ export const AnalysisView: React.FC<AnalysisViewProps> = ({
       const next = Math.min(moves.length, cursor + 1);
       if (next > cursor) playSoundAtMainPly(next);
       setCursor(next);
-    }, 850);
+    }, 1000);
     return () => window.clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoPlaying, cursor, moves.length, settings.soundEnabled]);
 
-  // Key-Moment Fast-Forward animated step timer (340ms per ply with full move sounds!)
+  // Key-Moment Fast-Forward animated step timer (620ms per ply so eyes can follow every move cleanly)
   useEffect(() => {
     if (fastForwardTarget === null) return;
     if (cursor >= fastForwardTarget) {
@@ -957,12 +957,12 @@ export const AnalysisView: React.FC<AnalysisViewProps> = ({
       const next = Math.min(fastForwardTarget, cursor + 1);
       if (next > cursor) playSoundAtMainPly(next);
       setCursor(next);
-    }, 340);
+    }, 620);
     return () => window.clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fastForwardTarget, cursor, settings.soundEnabled]);
 
-  // "Tunjukkan" (Show Moves) step-by-step Stockfish best continuation animation (680ms per ply)
+  // "Tunjukkan" (Show Moves) step-by-step Stockfish best continuation animation (1050ms per ply)
   useEffect(() => {
     if (!showMovesPlayback) return;
     if (showMovesPlayback.stepIdx >= showMovesPlayback.steps.length - 1) return;
@@ -980,7 +980,7 @@ export const AnalysisView: React.FC<AnalysisViewProps> = ({
         }
         return { ...prev, stepIdx: nextIdx };
       });
-    }, 680);
+    }, 1050);
     return () => window.clearTimeout(id);
   }, [showMovesPlayback, settings.soundEnabled]);
 
