@@ -218,20 +218,21 @@ export const EndgameView: React.FC<EndgameViewProps> = ({
     };
   }, [fen, settings.showEvalBar, thinking]);
 
-  // Expected guided move squares for Learn arrow & Practice hint
+  // Expected guided move squares for Learn arrow & Practice hint (only on player's turn!)
   const expectedLessonMove = useMemo(() => {
     if (egMode === 'arena' || outcome !== 'playing' || !lesson) return null;
     const step = lesson.moves[stepIdx];
     if (!step) return null;
     try {
       const probe = new Chess(fen);
+      if (probe.turn() !== selected.color) return null;
       const mv = probe.move(step.san);
-      if (mv) return { from: mv.from, to: mv.to, san: mv.san, step };
+      if (mv) return { from: mv.from, to: mv.to, san: mv.san, promotion: mv.promotion, step };
     } catch {
       return null;
     }
     return null;
-  }, [egMode, outcome, lesson, stepIdx, fen]);
+  }, [egMode, outcome, lesson, stepIdx, fen, selected.color]);
 
   // 2-Stage Hint (Practice uses lesson move; Arena uses Stockfish 19)
   const handleHintClick = async () => {
@@ -544,7 +545,11 @@ export const EndgameView: React.FC<EndgameViewProps> = ({
       : null;
 
   const boardArrows: BoardArrow[] =
-    egMode === 'learn' && outcome === 'playing' && !wrongPending && expectedLessonMove
+    egMode === 'learn' &&
+    settings.arrowsMode !== 'off' &&
+    outcome === 'playing' &&
+    !wrongPending &&
+    expectedLessonMove
       ? [{ from: expectedLessonMove.from, to: expectedLessonMove.to, color: '#7c3aed' }]
       : egMode === 'practice' && hintStep >= 2 && expectedLessonMove
       ? [{ from: expectedLessonMove.from, to: expectedLessonMove.to, color: '#2dd4bf' }]

@@ -403,10 +403,12 @@ export const MIDDLEGAME_LESSONS: Record<string, GuidedMiddlegameLesson> = {
     moveNotesId: [
       'Bxe7! Langkah antara yang cerdas: menukar Gajah lebih dulu memaksa Kuda aktif d5 (atau Menteri) berpindah dari pos terbaiknya.',
       'Hitam memakan balik dengan Ndxe7 agar Kuda c6 tetap menjaga pion e5, sehingga Hitam kehilangan kendali kuat di d5.',
+      'Re1! Segera tekan pion e5 di lajur terbuka e sambil mempertahankan struktur tengah yang lebih kuat.',
     ],
     moveNotesEn: [
       'Bxe7! A smart intermediate move: trading Bishops first forces Black’s active d5 Knight (or Queen) off its prime square.',
       'Black recaptures with Ndxe7 to keep the c6 Knight defending e5, surrendering central control over d5.',
+      'Re1! Immediately pressure the e5 pawn along the open e-file while enjoying a cleaner central structure.',
     ],
   },
 

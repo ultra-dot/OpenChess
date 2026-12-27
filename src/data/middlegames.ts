@@ -299,7 +299,7 @@ export const MIDDLEGAME_CHALLENGES: MiddlegameChallenge[] = [
     color: 'w',
     category: 'Taktik & Kombinasi',
     fen: 'r2q1rk1/ppp1bppp/2n5/3np1B1/8/2NP1N2/PPP2PPP/R2Q1RK1 w - - 0 1',
-    solutionSans: ['Bxe7', 'Ndxe7'],
+    solutionSans: ['Bxe7', 'Ndxe7', 'Re1'],
     hint: 'Jangan terburu-buru makan balik Kuda — tukar dulu Gajah penjaga d5 untuk merebut kendali pusat!',
     explanation: 'Bxe7! Memaksa Kuda Hitam meninggalkan pos pusat d5 (atau mengganggu koordinasi Menteri), memberi Putih struktur tengah superior.',
     relatedCourseId: 'scotch-game',

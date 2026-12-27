@@ -18,176 +18,256 @@ export interface GuidedEndgameLesson {
 export const ENDGAME_LESSONS: Record<string, GuidedEndgameLesson> = {
   'eg-q-mate-1': {
     introId:
-      'Gunakan Menteri berjarak langkah Kuda untuk mengurung Raja Hitam di kotak yang makin sempit, lalu bawa Raja Putih membantu skakmat.',
+      'Potong Raja Hitam dengan Menteri, bawa Raja Putih maju sampai baris ke-6, lalu selesaikan skakmat tanpa stalemate.',
     introEn:
-      'Keep the Queen a knight-move away to shrink the Black King\'s box, then march the White King up to deliver checkmate.',
+      'Cut off the Black King with your Queen, march your King up to the 6th rank, then finish checkmate without stalemating.',
     moves: [
       {
         san: 'Qd6',
-        noteId: 'Menteri mengambil jarak langkah Kuda dari e8 untuk memotong baris ke-6 dan lajur d.',
-        noteEn: 'The Queen takes a knight-move distance from e8, cutting off the 6th rank and d-file.',
+        noteId: 'Potong baris ke-6 dan lajur d dengan jarak langkah Kuda—Raja Hitam langsung terkurung di tepi atas.',
+        noteEn: 'Cut off the 6th rank and d-file at a knight’s distance—Black’s King is trapped on the upper edge.',
       },
       {
         san: 'Kf7',
-        noteId: 'Raja Hitam bertahan di dekat pusat agar tidak cepat terpojok.',
-        noteEn: 'Black stays near the center to delay being pushed to the edge.',
+        noteId: 'Raja Hitam mencoba bertahan di baris ke-7.',
+        noteEn: 'Black’s King tries to stay on the 7th rank.',
       },
       {
-        san: 'Qe5',
-        noteId: 'Ikuti gerakan Raja Hitam dengan jarak langkah Kuda untuk memperkecil kotaknya.',
-        noteEn: 'Mirror Black\'s king at a knight\'s distance to shrink its cage.',
-      },
-      {
-        san: 'Kg6',
-        noteId: 'Hitam bergeser ke sayap raja mencari ruang napas.',
-        noteEn: 'Black slides toward the kingside looking for breathing room.',
-      },
-      {
-        san: 'Qf4',
-        noteId: 'Pertahankan bayangan langkah Kuda—Raja Hitam kini terkurung di sudut sayap raja.',
-        noteEn: 'Maintain the knight-move shadow—Black\'s king is now boxed near the corner.',
+        san: 'Ke2',
+        noteId: 'Raja Hitam sudah terkurung di dua baris teratas! Segera majukan Raja Putih untuk membantu skakmat.',
+        noteEn: 'Black is already boxed into the top two ranks! Immediately march your King forward to assist checkmate.',
       },
       {
         san: 'Kg7',
-        noteId: 'Raja Hitam dipaksa mundur mendekati tepi papan.',
-        noteEn: 'Black is forced back toward the edge of the board.',
-      },
-      {
-        san: 'Kf2',
-        noteId: 'Begitu Raja Hitam terkunci, segera majukan Raja Putih untuk membantu skakmat.',
-        noteEn: 'Once Black is boxed in, march the White king forward to assist checkmate.',
-      },
-      {
-        san: 'Kg6',
         noteId: 'Hitam hanya bisa mondar-mandir di dalam kotak sempit.',
         noteEn: 'Black can only shuffle inside the cramped box.',
       },
       {
         san: 'Kf3',
-        noteId: 'Raja Putih terus merapat hingga bisa mengawal skakmat, sambil selalu mewaspadai stalemate.',
-        noteEn: 'White\'s king closes in to support checkmate while always watching out for stalemate.',
+        noteId: 'Terus majukan Raja Putih menuju g6.',
+        noteEn: 'Keep marching the White King toward g6.',
+      },
+      {
+        san: 'Kf7',
+        noteId: 'Hitam menjaga jarak dari sudut papan.',
+        noteEn: 'Black tries to stay away from the corner.',
+      },
+      {
+        san: 'Kf4',
+        noteId: 'Raja Putih makin dekat; Menteri d6 tetap menyegel seluruh baris ke-6.',
+        noteEn: 'White’s King closes in while the d6 Queen keeps the entire 6th rank sealed.',
+      },
+      {
+        san: 'Kg7',
+        noteId: 'Hitam tidak bisa keluar melewati Menteri d6.',
+        noteEn: 'Black cannot cross past the d6 Queen.',
+      },
+      {
+        san: 'Kf5',
+        noteId: 'Satu langkah lagi Raja Putih siap mengawal petak skakmat di g7.',
+        noteEn: 'One more step and your King will guard the g7 checkmate square.',
+      },
+      {
+        san: 'Kf7',
+        noteId: 'Hitam hanya bisa bolak-balik di baris ke-7.',
+        noteEn: 'Black can only step back and forth along the 7th rank.',
+      },
+      {
+        san: 'Qd7+',
+        noteId: 'Skak di baris ke-7! Raja Hitam kini dipaksa mundur ke baris ke-8.',
+        noteEn: 'Check on the 7th rank! Black’s King is forced onto the back rank.',
+      },
+      {
+        san: 'Kg8',
+        noteId: 'Hitam mundur ke baris ke-8 menuju sudut.',
+        noteEn: 'Black retreats to the 8th rank toward the corner.',
+      },
+      {
+        san: 'Kg6',
+        noteId: 'Raja Putih mengambil posisi oposisi di g6—mengancam skakmat di g7 maupun e8.',
+        noteEn: 'White’s King steps to g6—threatening checkmate on both g7 and e8.',
+      },
+      {
+        san: 'Kh8',
+        noteId: 'Hitam terpaksa masuk ke sudut h8.',
+        noteEn: 'Black is forced into the h8 corner.',
+      },
+      {
+        san: 'Qg7#',
+        noteId: 'Skakmat! Menteri dilindungi Raja Putih di g6 dan menutup seluruh petak pelarian.',
+        noteEn: 'Checkmate! The Queen is guarded by White’s King on g6 and seals every escape square.',
       },
     ],
     takeawayId:
-      'Kunci skakmat Menteri: kurung Raja lawan dengan pola langkah Kuda, lalu bawa Raja sendiri untuk menyelesaikan skakmat tanpa stalemate.',
+      'Skakmat Menteri: kurung Raja lawan dengan Menteri, majukan Raja sendiri ke baris ke-6, lalu selesaikan skakmat (waspadai stalemate!).',
     takeawayEn:
-      'Queen mate rule: box the enemy king at a knight\'s distance, then bring your own king in to finish mate without stalemating.',
+      'Queen checkmate: trap the enemy King with your Queen, march your King to the 6th rank, and deliver mate (watch out for stalemate!).',
   },
 
   'eg-two-rooks': {
     introId:
-      'Susun teknik tangga dua Benteng: satu Benteng menyegel barisan, Benteng lainnya memberi skak naik satu baris secara bergantian.',
+      'Susun teknik tangga dua Benteng: satu Benteng menyegel barisan, Benteng lainnya memberi skak naik satu baris hingga skakmat di baris ke-8.',
     introEn:
-      'Use the two-rook ladder: one Rook seals a rank while the other leaps ahead to check the King toward the edge.',
+      'Use the two-rook ladder: one Rook seals a rank while the other checks one rank higher all the way to back-rank checkmate.',
     moves: [
       {
-        san: 'Rb5',
+        san: 'Ra5',
         noteId: 'Segel baris ke-5 terlebih dahulu agar Raja Hitam tidak pernah bisa turun lagi.',
-        noteEn: 'Seal the 5th rank first so Black\'s king can never cross back down.',
+        noteEn: 'Seal the 5th rank first so Black’s King can never step back down.',
       },
       {
         san: 'Kd6',
-        noteId: 'Hitam mendekati kedua Benteng untuk mengganggu ritme tangga.',
-        noteEn: 'Black approaches the rooks to disrupt the ladder rhythm.',
+        noteId: 'Hitam mendekati Benteng untuk mengganggu ritme tangga.',
+        noteEn: 'Black approaches the rooks to disrupt the ladder.',
       },
       {
-        san: 'Ra6+',
-        noteId: 'Benteng kedua melompat memberi skak di baris ke-6, mendorong Raja naik.',
+        san: 'Rb6+',
+        noteId: 'Benteng kedua melompat memberi skak di baris ke-6, memaksa Raja Hitam naik.',
         noteEn: 'The second rook leaps over to check on the 6th rank, pushing Black upward.',
       },
       {
         san: 'Kc7',
-        noteId: 'Hitam bergerak mendekati Benteng a6 untuk mengancamnya.',
-        noteEn: 'Black steps up to attack the a6 rook next.',
+        noteId: 'Hitam langsung menyerang Benteng b6!',
+        noteEn: 'Black immediately attacks the b6 rook!',
       },
       {
-        san: 'Rh5',
-        noteId: 'Geser Benteng b5 ke sisi terjauh papan agar Raja Hitam tak mampu mengejarnya.',
-        noteEn: 'Swing the b5 rook to the far side of the board so Black\'s king cannot reach it.',
+        san: 'Rh6',
+        noteId: 'Lempar Benteng b6 ke sisi terjauh papan (h6) di baris yang sama agar aman dari Raja Hitam.',
+        noteEn: 'Swing the b6 rook to the far side of the board (h6) along the same rank out of reach.',
       },
       {
         san: 'Kb7',
-        noteId: 'Raja Hitam langsung menyerang Benteng a6.',
-        noteEn: 'Black\'s king attacks the a6 rook.',
+        noteId: 'Hitam mencoba mengejar Benteng a5.',
+        noteEn: 'Black tries to chase the a5 rook.',
       },
       {
-        san: 'Rg6',
-        noteId: 'Pindahkan Benteng kedua ke sisi jauh juga, tetap menyegel baris ke-6.',
-        noteEn: 'Swing the second rook across as well, keeping the 6th rank sealed.',
+        san: 'Rg5',
+        noteId: 'Pindahkan Benteng kedua ke sisi jauh juga (g5), siap melanjutkan tangga tanpa gangguan.',
+        noteEn: 'Swing the second rook across to g5 as well—the ladder resumes cleanly.',
       },
       {
         san: 'Kc7',
-        noteId: 'Hitam mencoba bertahan di baris ke-7.',
-        noteEn: 'Black tries to stay on the 7th rank.',
+        noteId: 'Hitam tidak bisa menghentikan kedua Benteng di sisi kanan.',
+        noteEn: 'Black cannot stop the rooks on the kingside.',
       },
       {
-        san: 'Rh7+',
-        noteId: 'Skak di baris ke-7 memaksa Raja ke baris ke-8, diikuti Rg8# pada langkah berikutnya.',
-        noteEn: 'Check on the 7th forces the king to the back rank, setting up Rg8# next move.',
+        san: 'Rg7+',
+        noteId: 'Skak di baris ke-7 memaksa Raja Hitam mundur ke baris terakhir!',
+        noteEn: 'Check on the 7th rank forces Black’s King onto the back rank!',
+      },
+      {
+        san: 'Kd8',
+        noteId: 'Raja Hitam kini terpojok di baris ke-8.',
+        noteEn: 'Black’s King is pinned to the 8th rank.',
+      },
+      {
+        san: 'Rh8#',
+        noteId: 'Skakmat tangga dua Benteng! Benteng g7 menutup baris ke-7 dan Benteng h8 menamatkan Raja.',
+        noteEn: 'Two-rook ladder checkmate! The g7 rook seals the 7th rank while Rh8# finishes the King.',
       },
     ],
     takeawayId:
-      'Saat Raja lawan mendekati Benteng dalam tangga mate, cukup lempar kedua Benteng ke sisi berlawanan di baris yang sama.',
+      'Saat Raja lawan mendekati Benteng dalam tangga mate, lempar kedua Benteng ke sisi berlawanan di baris yang sama lalu tuntaskan dengan skakmat baris ke-8.',
     takeawayEn:
-      'When the enemy king approaches your rooks during a ladder mate, simply swing both rooks to the opposite side along the same ranks.',
+      'When the enemy King approaches your rooks in a ladder mate, swing both rooks to the opposite side on the same ranks and finish on the 8th.',
   },
 
   'eg-single-rook': {
     introId:
-      'Potong Raja Hitam di baris belakang dengan Benteng, lalu majukan Raja Putih untuk merebut oposisi dan memaksa skakmat.',
+      'Potong Raja Hitam di baris belakang dengan Benteng, majukan Raja Putih untuk merebut oposisi di baris ke-6, lalu tuntaskan skakmat.',
     introEn:
-      'Trap the Black King on the back rank with your Rook, then march your King up to take the opposition and force checkmate.',
+      'Cut off the Black King on the back rank with your Rook, march your King to take the opposition on the 6th rank, then deliver checkmate.',
     moves: [
       {
         san: 'Rh7',
         noteId: 'Langsung potong Raja Hitam di baris ke-8—kini ruang geraknya tinggal satu baris.',
-        noteEn: 'Immediately cut off Black\'s king on the 8th rank—its space is down to one rank.',
+        noteEn: 'Immediately cut off Black’s King on the 8th rank—its space is down to a single rank.',
       },
       {
-        san: 'Kf8',
-        noteId: 'Hitam bergegas menyerang Benteng h7.',
-        noteEn: 'Black rushes over to attack the h7 rook.',
+        san: 'Kd8',
+        noteId: 'Hitam menjauh dari Benteng di baris belakang.',
+        noteEn: 'Black steps away along the back rank.',
       },
       {
-        san: 'Kf2',
-        noteId: 'Aktifkan Raja Putih menuju baris ke-6; satu Benteng butuh Raja untuk skakmat.',
-        noteEn: 'Activate White\'s king toward the 6th rank; a single rook needs king support to mate.',
-      },
-      {
-        san: 'Kg8',
-        noteId: 'Hitam menyerang Benteng h7 secara langsung.',
-        noteEn: 'Black directly attacks the h7 rook.',
-      },
-      {
-        san: 'Ra7',
-        noteId: 'Geser Benteng ke ujung jauh baris ke-7 agar tetap memotong Raja dengan aman.',
-        noteEn: 'Slide the rook to the far end of the 7th rank to maintain the cutoff safely.',
-      },
-      {
-        san: 'Kf8',
-        noteId: 'Hitam berusaha kembali ke tengah baris belakang.',
-        noteEn: 'Black heads back toward the middle of the back rank.',
-      },
-      {
-        san: 'Kf3',
-        noteId: 'Terus majukan Raja Putih tanpa membuang tempo.',
-        noteEn: 'Keep marching White\'s king upward without wasting a tempo.',
+        san: 'Ke2',
+        noteId: 'Aktifkan Raja Putih menuju baris ke-6; satu Benteng selalu butuh bantuan Raja untuk skakmat.',
+        noteEn: 'March your King toward the 6th rank; a single rook always needs king support to mate.',
       },
       {
         san: 'Ke8',
-        noteId: 'Hitam mundur menjauhi kontak oposisi.',
-        noteEn: 'Black steps back to avoid direct opposition.',
+        noteId: 'Hitam kembali ke tengah baris ke-8.',
+        noteEn: 'Black returns to the center of the back rank.',
+      },
+      {
+        san: 'Ke3',
+        noteId: 'Terus dekati baris ke-6.',
+        noteEn: 'Keep advancing toward the 6th rank.',
+      },
+      {
+        san: 'Kf8',
+        noteId: 'Hitam bergerak mendekati Benteng h7 untuk mengusirnya.',
+        noteEn: 'Black heads over to chase the h7 rook.',
       },
       {
         san: 'Ke4',
-        noteId: 'Raja Putih makin dekat ke baris ke-6 untuk memaksa oposisi dan skakmat di baris ke-8.',
-        noteEn: 'White\'s king nears the 6th rank to force opposition and deliver back-rank mate.',
+        noteId: 'Raja Putih tetap maju tanpa panik—Benteng belum terancam.',
+        noteEn: 'Keep marching your King—the rook is not attacked yet.',
+      },
+      {
+        san: 'Kg8',
+        noteId: 'Sekarang Hitam langsung menyerang Benteng h7.',
+        noteEn: 'Now Black directly attacks the h7 rook.',
+      },
+      {
+        san: 'Ra7',
+        noteId: 'Lempar Benteng ke ujung jauh baris ke-7 (a7) agar Raja Hitam tetap terkunci di baris ke-8.',
+        noteEn: 'Slide the rook to the far end of the 7th rank (a7) to maintain the cutoff safely.',
+      },
+      {
+        san: 'Kf8',
+        noteId: 'Hitam mundur kembali menjaga tengah.',
+        noteEn: 'Black steps back toward the center.',
+      },
+      {
+        san: 'Ke5',
+        noteId: 'Raja Putih terus mendesak menuju petak oposisi f6.',
+        noteEn: 'White’s King pushes forward toward the f6 opposition square.',
+      },
+      {
+        san: 'Kg8',
+        noteId: 'Hitam mundur ke sayap raja.',
+        noteEn: 'Black retreats toward the kingside.',
+      },
+      {
+        san: 'Kf6',
+        noteId: 'Langkah kunci! Raja Putih berdiri tepat di baris ke-6 memaksa Hitam masuk ke sudut.',
+        noteEn: 'Key move! White’s King reaches the 6th rank, forcing Black into the corner.',
+      },
+      {
+        san: 'Kh8',
+        noteId: 'Hitam terpaksa melangkah ke sudut h8 (jika Kf8 maka Ra8# langsung skakmat!).',
+        noteEn: 'Black is forced into the h8 corner (Kf8 allows Ra8# immediately!).',
+      },
+      {
+        san: 'Kg6',
+        noteId: 'Raja Putih melangkah ke g6 mengunci seluruh jalur keluar dan memaksa oposisi di g8.',
+        noteEn: 'White’s King steps to g6, sealing all exits and forcing Black into opposition on g8.',
+      },
+      {
+        san: 'Kg8',
+        noteId: 'Satu-satunya langkah legal Hitam masuk tepat ke depan Raja Putih (oposisi)!',
+        noteEn: 'Black’s only legal move steps straight into opposition in front of White’s King!',
+      },
+      {
+        san: 'Ra8#',
+        noteId: 'Skakmat! Raja Putih di g6 menutup f7, g7, h7 sementara Benteng menamatkan di baris ke-8.',
+        noteEn: 'Checkmate! White’s King on g6 seals f7, g7, and h7 while Ra8# finishes on the back rank.',
       },
     ],
     takeawayId:
-      'Pada skakmat satu Benteng, kunci Raja lawan dengan Benteng di baris ke-7 lalu gunakan Raja sendiri untuk mengambil oposisi di baris ke-6.',
+      'Skakmat satu Benteng: potong Raja lawan di baris ke-7, pindahkan Benteng ke sisi jauh jika diserang, lalu ambil oposisi di baris ke-6 untuk Ra8#.',
     takeawayEn:
-      'In a single-rook mate, lock the enemy king on the edge with your rook, then use your king on the 6th rank to force opposition.',
+      'Single-rook mate: cut off the enemy King on the 7th, swing the rook far if attacked, and take opposition on the 6th rank to deliver Ra8#.',
   },
 
   'eg-back-rank': {
@@ -286,8 +366,18 @@ export const ENDGAME_LESSONS: Record<string, GuidedEndgameLesson> = {
       },
       {
         san: 'Kd7',
-        noteId: 'Raja Putih mengawal petak e8 dan memastikan promosi Menteri langkah berikutnya!',
-        noteEn: 'White\'s king controls e8 and guarantees queening on the very next move!',
+        noteId: 'Raja Putih mengawal petak promosi e8 dengan penuh.',
+        noteEn: 'White’s King escorts and controls the e8 promotion square.',
+      },
+      {
+        san: 'Kf6',
+        noteId: 'Hitam tidak mampu mencegah promosi.',
+        noteEn: 'Black can no longer stop promotion.',
+      },
+      {
+        san: 'e8=Q',
+        noteId: 'Promosi Menteri! Kemenangan penuh lewat aturan baris ke-6.',
+        noteEn: 'Pawn promotes to a Queen! Complete win via the 6th-rank rule.',
       },
     ],
     takeawayId:
@@ -432,9 +522,9 @@ export const ENDGAME_LESSONS: Record<string, GuidedEndgameLesson> = {
 
   'eg-lucena': {
     introId:
-      'Posisi Lucena adalah kunci kemenangan endgame Benteng: angkat Benteng ke baris ke-4 untuk membangun "jembatan" penahan skak dari belakang.',
+      'Posisi Lucena adalah kunci kemenangan endgame Benteng: angkat Benteng ke baris ke-4 untuk membangun "jembatan" penahan skak dari belakang hingga pion promosi.',
     introEn:
-      'The Lucena position is the essential rook-endgame win: lift your Rook to the 4th rank to build a "bridge" that blocks checks from behind.',
+      'The Lucena position is the essential rook-endgame win: lift your Rook to the 4th rank to build a "bridge" that blocks checks from behind until your pawn promotes.',
     moves: [
       {
         san: 'Re4',
@@ -442,50 +532,90 @@ export const ENDGAME_LESSONS: Record<string, GuidedEndgameLesson> = {
         noteEn: 'The key Lucena move! Lift the rook to the 4th rank to prepare the shielding bridge.',
       },
       {
-        san: 'Rb2',
-        noteId: 'Hitam mengincar pion b7 dari belakang.',
-        noteEn: 'Black targets the b7 pawn from behind.',
+        san: 'Ra1',
+        noteId: 'Hitam menunggu di baris belakang untuk memulai skak vertikal.',
+        noteEn: 'Black waits on the back rank to launch vertical checks.',
       },
       {
         san: 'Rd4+',
-        noteId: 'Usir Raja Hitam menjauh dari lajur d agar Raja Putih bisa keluar melalui c7.',
-        noteEn: 'Drive Black\'s king off the d-file so White\'s king can step out via c7.',
+        noteId: 'Usir Raja Hitam menjauh dari lajur d agar Raja Putih bisa keluar lewat c7.',
+        noteEn: 'Drive Black’s King off the d-file so White’s King can step out via c7.',
       },
       {
         san: 'Ke7',
         noteId: 'Raja Hitam terpotong jauh di lajur e.',
-        noteEn: 'Black\'s king is cut off on the e-file.',
+        noteEn: 'Black’s King is cut off on the e-file.',
       },
       {
         san: 'Kc7',
         noteId: 'Raja Putih keluar dari petak b8, langsung mengancam promosi b8=Q.',
-        noteEn: 'White\'s king exits the promotion square, threatening b8=Q.',
+        noteEn: 'White’s King exits the promotion square, threatening b8=Q.',
       },
       {
-        san: 'Rc2+',
+        san: 'Rc1+',
         noteId: 'Hitam memulai rangkaian skak dari belakang.',
         noteEn: 'Black begins checking from behind.',
       },
       {
         san: 'Kb6',
-        noteId: 'Turun mendekati jembatan baris ke-4 sambil tetap melindungi pion b7.',
-        noteEn: 'Walk toward the 4th-rank bridge while keeping the b7 pawn defended.',
+        noteId: 'Turun mendekati jembatan baris ke-4 sambil tetap menjaga pion b7.',
+        noteEn: 'Step down toward the 4th-rank bridge while keeping b7 defended.',
       },
       {
-        san: 'Rb2+',
+        san: 'Rb1+',
         noteId: 'Hitam memberi skak lagi di lajur b.',
-        noteEn: 'Black checks again on the b-file.',
+        noteEn: 'Black checks again along the b-file.',
       },
       {
         san: 'Kc6',
-        noteId: 'Tetap jaga b7! Setelah Rc2+ Kb5 Rb2+ Rb4!, jembatan menutup skak dan pion promosi.',
-        noteEn: 'Stay adjacent to b7! After Rc2+ Kb5 Rb2+ Rb4!, the bridge blocks the checks and the pawn promotes.',
+        noteId: 'Tetap menempel pion b7 sambil mendekati baris ke-4.',
+        noteEn: 'Stay adjacent to b7 while moving closer to the 4th rank.',
+      },
+      {
+        san: 'Rc1+',
+        noteId: 'Hitam mencoba skak sekali lagi.',
+        noteEn: 'Black tries one more check.',
+      },
+      {
+        san: 'Kb5',
+        noteId: 'Raja Putih tiba di baris ke-5—siap menutup skak berikutnya dengan jembatan!',
+        noteEn: 'White’s King reaches the 5th rank—ready to block the next check with the bridge!',
+      },
+      {
+        san: 'Rb1+',
+        noteId: 'Skak terakhir Hitam sebelum jembatan ditutup.',
+        noteEn: 'Black’s final check before the bridge drops in.',
+      },
+      {
+        san: 'Rb4',
+        noteId: 'JEMBATAN LUCENA! Benteng menutup skak di baris ke-4 sekaligus memaksa pertukaran atau promosi.',
+        noteEn: 'THE LUCENA BRIDGE! The rook blocks the check on the 4th rank, forcing a trade or promotion.',
+      },
+      {
+        san: 'Rxb4+',
+        noteId: 'Jika Hitam menukar Benteng, Raja Putih makan balik tanpa ancaman.',
+        noteEn: 'If Black trades rooks, White recaptures safely.',
+      },
+      {
+        san: 'Kxb4',
+        noteId: 'Makan balik dengan Raja—pion b7 kini bebas melaju.',
+        noteEn: 'Recapture with the King—the b7 pawn is completely unstoppable.',
+      },
+      {
+        san: 'Kd7',
+        noteId: 'Raja Hitam terlalu jauh untuk mengejar.',
+        noteEn: 'Black’s King is too far away to catch up.',
+      },
+      {
+        san: 'b8=Q',
+        noteId: 'Promosi Menteri! Posisi Lucena selesai dengan sempurna.',
+        noteEn: 'Pawn promotes to a Queen! The Lucena position is converted cleanly.',
       },
     ],
     takeawayId:
-      'Rumus Lucena: potong Raja lawan, angkat Benteng ke baris ke-4, keluar dengan Raja, lalu tutup skak terakhir dengan jembatan di baris ke-4.',
+      'Rumus Lucena: angkat Benteng ke baris ke-4, usir Raja lawan, keluar dengan Raja sampai baris ke-5, lalu tutup skak dengan jembatan Rb4! untuk promosi.',
     takeawayEn:
-      'Lucena formula: cut off the enemy king, lift your rook to the 4th rank, march your king down, and interpose the rook on the 4th to block checks.',
+      'Lucena formula: lift your rook to the 4th rank, drive the enemy King away, walk down to the 5th, and block with Rb4! to promote.',
   },
 
   'eg-queen-vs-pawn': {
@@ -538,60 +668,130 @@ export const ENDGAME_LESSONS: Record<string, GuidedEndgameLesson> = {
 
   'eg-two-bishops': {
     introId:
-      'Letakkan kedua Gajah berdampingan di pusat untuk membangun dinding diagonal, lalu bawa Raja Putih menggiring Raja Hitam ke sudut.',
+      'Bentuk dinding diagonal dengan kedua Gajah berdampingan, lalu giring Raja Hitam ke sudut h8 hingga skakmat.',
     introEn:
-      'Place both Bishops side by side in the center to form a diagonal barrier, then use your King to herd Black\'s King into a corner.',
+      'Form a diagonal barrier with both Bishops side by side, then herd Black’s King into the h8 corner for checkmate.',
     moves: [
       {
-        san: 'Be4',
-        noteId: 'Sentralisasi Gajah petak terang untuk memotong diagonal panjang.',
-        noteEn: 'Centralize the light-squared bishop along the long diagonal.',
+        san: 'Bg6+',
+        noteId: 'Aktifkan Gajah petak gelap dengan skak untuk mendesak Raja Hitam menuju sudut sayap raja.',
+        noteEn: 'Activate the dark-squared bishop with check to push Black toward the kingside corner.',
       },
       {
-        san: 'Ke7',
-        noteId: 'Raja Hitam berusaha tetap berada di tengah papan.',
-        noteEn: 'Black\'s king tries to remain near the center.',
+        san: 'Kf8',
+        noteId: 'Hitam melangkah ke sayap raja.',
+        noteEn: 'Black steps toward the kingside.',
       },
       {
-        san: 'Bf4',
-        noteId: 'Kedua Gajah kini berdiri berdampingan membentuk dinding diagonal yang tak bisa ditembus.',
-        noteEn: 'Both bishops now stand side by side, forming an impassable diagonal wall.',
+        san: 'Kf2',
+        noteId: 'Segera majukan Raja Putih—skakmat dua Gajah butuh koordinasi Raja.',
+        noteEn: 'Bring your King forward immediately—two-bishop mate requires King coordination.',
       },
       {
-        san: 'Ke6',
-        noteId: 'Hitam mencoba menekan dinding Gajah.',
-        noteEn: 'Black probes the bishop barrier.',
+        san: 'Kg7',
+        noteId: 'Hitam menyerang Gajah g6.',
+        noteEn: 'Black attacks the g6 bishop.',
       },
       {
-        san: 'Ke2',
-        noteId: 'Saatnya mengaktifkan Raja Putih untuk mendorong Raja Hitam mundur.',
-        noteEn: 'Now activate White\'s king to push Black\'s king backward.',
+        san: 'Bf5',
+        noteId: 'Mundurkan Gajah satu langkah tetap di diagonal kunci.',
+        noteEn: 'Step the bishop back one square while keeping the key diagonal.',
       },
       {
         san: 'Kf6',
-        noteId: 'Hitam mencoba menyelinap ke sayap raja.',
-        noteEn: 'Black tries to slip toward the kingside.',
+        noteId: 'Hitam mencoba merangsek mendekati Gajah.',
+        noteEn: 'Black tries to press against the bishop.',
       },
       {
-        san: 'Ke3',
-        noteId: 'Raja Putih terus maju mempersempit ruang gerak lawan.',
-        noteEn: 'White\'s king advances to restrict Black further.',
+        san: 'Be4',
+        noteId: 'Susun dinding diagonal! Kini kedua Gajah mengontrol papan bersama-sama.',
+        noteEn: 'Align the diagonal barrier! Both bishops now slice the board together.',
       },
       {
-        san: 'Ke6',
-        noteId: 'Hitam tidak punya petak aktif untuk menerobos.',
-        noteEn: 'Black has no active squares to break through.',
+        san: 'Kg7',
+        noteId: 'Hitam mundur menjauhi pusat.',
+        noteEn: 'Black retreats away from the center.',
       },
       {
-        san: 'Kd4',
-        noteId: 'Raja Putih menguasai pusat—kini dinding Gajah bisa dimajukan perlahan hingga skakmat di sudut.',
-        noteEn: 'White\'s king dominates the center—the bishop wall can now tighten step by step toward a corner mate.',
+        san: 'Kg3',
+        noteId: 'Terus majukan Raja Putih menuju g6.',
+        noteEn: 'Keep marching White’s King toward g6.',
+      },
+      {
+        san: 'Kf7',
+        noteId: 'Hitam mencoba mencari ruang di pusat.',
+        noteEn: 'Black looks for room near the center.',
+      },
+      {
+        san: 'Kg4',
+        noteId: 'Raja Putih makin dekat mengunci jalur keluar Hitam.',
+        noteEn: 'White’s King steps closer to seal Black’s escape routes.',
+      },
+      {
+        san: 'Kf6',
+        noteId: 'Hitam mencoba bertahan di baris ke-6.',
+        noteEn: 'Black tries to hold the 6th rank.',
+      },
+      {
+        san: 'Bc3+',
+        noteId: 'Skak Gajah kedua menyegel seluruh diagonal panjang a1–h8!',
+        noteEn: 'The second bishop checks and seizes the long a1–h8 diagonal!',
+      },
+      {
+        san: 'Kf7',
+        noteId: 'Hitam terpaksa mundur ke baris ke-7.',
+        noteEn: 'Black is forced back to the 7th rank.',
+      },
+      {
+        san: 'Kg5',
+        noteId: 'Raja Putih melaju mengurung Hitam di pojok kanan atas.',
+        noteEn: 'White’s King advances to trap Black in the upper-right corner.',
+      },
+      {
+        san: 'Kg8',
+        noteId: 'Hitam terdesak ke baris ke-8.',
+        noteEn: 'Black is driven onto the 8th rank.',
+      },
+      {
+        san: 'Kg6',
+        noteId: 'Raja Putih mengunci petak f7, g7, dan h7—tinggal tuntaskan jaring skakmat!',
+        noteEn: 'White’s King seals f7, g7, and h7—time to close the mating net!',
+      },
+      {
+        san: 'Kf8',
+        noteId: 'Hitam mencoba kabur ke arah pusat.',
+        noteEn: 'Black tries to escape toward the center.',
+      },
+      {
+        san: 'Bb4+',
+        noteId: 'Potong jalur kabur dengan skak! Raja Hitam wajib kembali ke sudut g8.',
+        noteEn: 'Cut off the escape with check! Black’s King must step back to g8.',
+      },
+      {
+        san: 'Kg8',
+        noteId: 'Raja Hitam terkunci di pinggir sudut h8.',
+        noteEn: 'Black’s King is trapped next to the h8 corner.',
+      },
+      {
+        san: 'Bd5+',
+        noteId: 'Skak Gajah gelap memaksa Raja Hitam masuk ke sudut terakhir h8!',
+        noteEn: 'Dark-squared bishop check forces Black’s King into the final corner h8!',
+      },
+      {
+        san: 'Kh8',
+        noteId: 'Satu-satunya langkah legal Hitam masuk ke h8.',
+        noteEn: 'Black’s only legal move steps into h8.',
+      },
+      {
+        san: 'Bc3#',
+        noteId: 'Skakmat dua Gajah! Kedua Gajah menyilang sempurna bersama Raja di g6.',
+        noteEn: 'Two-bishop checkmate! Both bishops crisscross perfectly with the King on g6.',
       },
     ],
     takeawayId:
-      'Dua Gajah yang berdiri berdampingan membelah papan secara diagonal; gunakan Raja sendiri untuk mendorong lawan makin sempit ke sudut.',
+      'Dua Gajah membentuk dinding diagonal tak tertembus; giring Raja lawan ke sudut dengan Raja sendiri lalu akhiri dengan dua skak diagonal berurutan.',
     takeawayEn:
-      'Side-by-side bishops slice the board along adjacent diagonals; pair them with your king to shrink the cage into a corner.',
+      'Two bishops form an impassable diagonal wall; herd the enemy King into a corner with your King, then finish with two consecutive diagonal checks.',
   },
 
   'eg-pawn-breakthrough': {
@@ -866,118 +1066,168 @@ export const ENDGAME_LESSONS: Record<string, GuidedEndgameLesson> = {
 
   'eg-two-queens-mate': {
     introId:
-      'Dua pion terhubung menang sangat mudah: majukan Raja di depan kedua pion, lalu dorong keduanya berdampingan agar saling menjaga.',
+      'Dua pion terhubung menang sangat mudah: majukan Raja di depan kedua pion, lalu dorong pion hingga promosi menjadi Menteri.',
     introEn:
-      'Two connected pawns win effortlessly: lead with your King ahead of them, then push the pawns side by side so they protect each other.',
+      'Two connected pawns win effortlessly: lead with your King ahead of them, then push all the way to Queen promotion.',
     moves: [
       {
         san: 'Kd4',
         noteId: 'Pimpin serangan dengan Raja di depan kedua pion.',
-        noteEn: 'Lead the advance with your king in front of both pawns.',
-      },
-      {
-        san: 'Kd7',
-        noteId: 'Raja Hitam mencoba menghalangi di pusat.',
-        noteEn: 'Black\'s king tries to blockade in the center.',
-      },
-      {
-        san: 'Kd5',
-        noteId: 'Kuasai baris ke-5 untuk membuka jalan lebar bagi kedua pion.',
-        noteEn: 'Claim the 5th rank to open a clear lane for both pawns.',
+        noteEn: 'Lead the advance with your King ahead of both pawns.',
       },
       {
         san: 'Ke7',
-        noteId: 'Hitam mundur menjaga lajur e.',
-        noteEn: 'Black steps back to guard the e-file.',
+        noteId: 'Hitam mencoba menahan di baris ke-7.',
+        noteEn: 'Black tries to hold the 7th rank.',
+      },
+      {
+        san: 'Ke5',
+        noteId: 'Kuasai baris ke-5 untuk mendesak Raja Hitam mundur.',
+        noteEn: 'Claim the 5th rank to push Black’s King backward.',
+      },
+      {
+        san: 'Kd7',
+        noteId: 'Hitam bertahan di lajur d.',
+        noteEn: 'Black defends along the d-file.',
+      },
+      {
+        san: 'Kf6',
+        noteId: 'Raja Putih masuk baris ke-6 membuka karpet merah bagi pion e!',
+        noteEn: 'White’s King enters the 6th rank, rolling out a clear runway for the e-pawn!',
+      },
+      {
+        san: 'Kd6',
+        noteId: 'Hitam mencoba menyerang pion dari samping.',
+        noteEn: 'Black tries to counter from the side.',
       },
       {
         san: 'e4',
-        noteId: 'Mulai dorong pion di belakang perlindungan Raja Putih.',
-        noteEn: 'Start advancing the pawns under the shelter of White\'s king.',
+        noteId: 'Dorong pion e—Raja Hitam terlalu jauh di kiri untuk mengejarnya.',
+        noteEn: 'Launch the e-pawn—Black’s King is too far aside to stop it.',
       },
       {
-        san: 'Kd7',
-        noteId: 'Hitam bertahan di depan pion d.',
-        noteEn: 'Black tries to hold the d-file.',
-      },
-      {
-        san: 'd4',
-        noteId: 'Sejajarkan kedua pion—kini mereka menguasai empat petak di depannya sekaligus.',
-        noteEn: 'Keep the pawns abreast—together they control four squares ahead.',
-      },
-      {
-        san: 'Ke7',
-        noteId: 'Hitam tak mampu menghentikan barisan pion.',
-        noteEn: 'Black cannot halt the pawn phalanx.',
+        san: 'Kc5',
+        noteId: 'Hitam mencoba mengejar pion d, membiarkan pion e melaju.',
+        noteEn: 'Black goes after the d-pawn, letting the e-pawn sprint.',
       },
       {
         san: 'e5',
-        noteId: 'Dorong terus! Raja Hitam akan terus terdesak mundur sampai salah satu pion promosi.',
-        noteEn: 'Keep pushing! Black\'s king is steadily driven back until one pawn promotes.',
+        noteId: 'Pion e melaju cepat menuju baris ke-8.',
+        noteEn: 'The e-pawn races toward the 8th rank.',
+      },
+      {
+        san: 'Kd5',
+        noteId: 'Hitam mencoba menghadang dari belakang.',
+        noteEn: 'Black tries to chase from behind.',
+      },
+      {
+        san: 'e6',
+        noteId: 'Dua petak lagi menuju promosi!',
+        noteEn: 'Just two squares from promotion!',
+      },
+      {
+        san: 'Kd6',
+        noteId: 'Hitam berusaha mengejar e7.',
+        noteEn: 'Black tries to catch up to e7.',
+      },
+      {
+        san: 'e7',
+        noteId: 'Pion tiba di baris ke-7 dengan pengawalan Raja Putih di f6.',
+        noteEn: 'The pawn reaches the 7th rank under the protection of White’s King on f6.',
+      },
+      {
+        san: 'Kd7',
+        noteId: 'Hitam menyerang e7 satu kali terakhir.',
+        noteEn: 'Black attacks e7 one final time.',
+      },
+      {
+        san: 'Kf7',
+        noteId: 'Kawal petak e7 dan e8 sekaligus dengan Raja!',
+        noteEn: 'Guard both e7 and e8 at once with your King!',
+      },
+      {
+        san: 'Kd6',
+        noteId: 'Hitam tidak berdaya menghentikan promosi.',
+        noteEn: 'Black is helpless to stop promotion.',
+      },
+      {
+        san: 'e8=Q',
+        noteId: 'Promosi Menteri! Posisi kini menang mutlak.',
+        noteEn: 'Pawn promotes to a Queen! Completely winning position.',
       },
     ],
     takeawayId:
-      'Dua pion berdampingan membentuk benteng bergerak yang sangat kuat; cukup jaga dengan Raja dan dorong bergantian hingga promosi.',
+      'Dua pion terhubung sangat mudah dikonversi: bawa Raja maju duluan membuka jalan, lalu dorong pion bebas sampai promosi Menteri.',
     takeawayEn:
-      'Two abreast pawns form an unstoppable mobile wall; back them with your king and push alternately to promotion.',
+      'Two connected pawns convert cleanly: march your King ahead to clear the path, then push the passed pawn straight to a Queen.',
   },
 
   'eg-key-squares-5th': {
     introId:
-      'Untuk pion di baris ke-5, petak kunci utamanya adalah c6, d6, dan e6. Begitu Raja Putih menginjak baris ke-6 di depan pion, promosi pasti terjadi.',
+      'Untuk pion di baris ke-5, petak kunci utamanya adalah c6, d6, dan e6. Kuasai baris ke-6 dengan Raja dulu sebelum mendorong pion hingga promosi.',
     introEn:
-      'For a 5th-rank pawn, the key squares are c6, d6, and e6. The moment White\'s King steps onto the 6th rank ahead of the pawn, promotion is guaranteed.',
+      'For a 5th-rank pawn, the key squares are c6, d6, and e6. Seize the 6th rank with your King first before pushing the pawn all the way to promotion.',
     moves: [
       {
         san: 'Ke5',
-        noteId: 'Bidik langsung petak kunci e6 dan d6 di baris ke-6.',
-        noteEn: 'Head straight for the key squares e6 and d6 on the 6th rank.',
+        noteId: 'Bidik langsung petak kunci e6 di baris ke-6—jangan dorong pion duluan!',
+        noteEn: 'Head straight for the e6 key square on the 6th rank—do not push the pawn first!',
       },
       {
-        san: 'Kc7',
-        noteId: 'Hitam bergeser ke sayap menteri dan membiarkan petak e6 terbuka.',
-        noteEn: 'Black drifts queenside, leaving the e6 key square unguarded.',
+        san: 'Kd8',
+        noteId: 'Hitam mundur menjaga jalur d.',
+        noteEn: 'Black steps back to guard the d-file.',
       },
       {
         san: 'Ke6',
         noteId: 'Raja Putih menginjak petak kunci e6 di depan pion—kemenangan kini 100% pasti!',
-        noteEn: 'White\'s king lands on the key e6 square ahead of the pawn—the win is now guaranteed!',
-      },
-      {
-        san: 'Kd8',
-        noteId: 'Hitam bergegas mundur untuk memblokir lajur d.',
-        noteEn: 'Black rushes back to blockade the d-file.',
-      },
-      {
-        san: 'Kd6',
-        noteId: 'Raja tetap berada di depan pion sambil menguasai petak promosi.',
-        noteEn: 'Keep the king ahead of the pawn while dominating the promotion path.',
+        noteEn: 'White’s King lands on the key e6 square ahead of the pawn—the win is guaranteed!',
       },
       {
         san: 'Ke8',
-        noteId: 'Hitam terpaksa menyingkir ke e8.',
-        noteEn: 'Black is forced aside to e8.',
+        noteId: 'Hitam memblokir lajur e untuk menahan Raja.',
+        noteEn: 'Black opposes along the e-file.',
+      },
+      {
+        san: 'd6',
+        noteId: 'Sekarang dorong pion tanpa skak! Hitam terpaksa mundur.',
+        noteEn: 'Now push the pawn without check! Black is forced back.',
+      },
+      {
+        san: 'Kd8',
+        noteId: 'Hitam masuk ke petak promosi d8.',
+        noteEn: 'Black steps onto the d8 promotion square.',
+      },
+      {
+        san: 'd7',
+        noteId: 'Dorong ke baris ke-7—Hitam kena Zugzwang dan harus meninggalkan d8!',
+        noteEn: 'Advance to the 7th rank—Black is in Zugzwang and must abandon d8!',
       },
       {
         san: 'Kc7',
-        noteId: 'Raja Putih mengawal seluruh jalur d7-d8 agar pion melaju bebas.',
-        noteEn: 'White\'s king escorts the entire d7-d8 path so the pawn runs free.',
+        noteId: 'Satu-satunya langkah legal Hitam menjauhi d8.',
+        noteEn: 'Black’s only legal move steps away from d8.',
       },
       {
         san: 'Ke7',
-        noteId: 'Hitam terlambat menghentikan pion.',
-        noteEn: 'Black is too late to stop the pawn.',
+        noteId: 'Raja Putih mengawal petak d7 dan d8 sekaligus.',
+        noteEn: 'White’s King controls both d7 and d8.',
       },
       {
-        san: 'd6+',
-        noteId: 'Dorong dengan skak! Pion d melaju langsung menjadi Menteri.',
-        noteEn: 'Push with check! The d-pawn marches straight to a Queen.',
+        san: 'Kc6',
+        noteId: 'Hitam tak bisa mencegah promosi.',
+        noteEn: 'Black cannot stop promotion.',
+      },
+      {
+        san: 'd8=Q',
+        noteId: 'Promosi Menteri! Menguasai petak kunci baris ke-6 selalu menjamin kemenangan.',
+        noteEn: 'Pawn promotes to a Queen! Occupying a 6th-rank key square always guarantees the win.',
       },
     ],
     takeawayId:
-      'Selalu kenali petak kunci di depan pion bebasmu: untuk pion baris ke-5, kuasai c6, d6, atau e6 dengan Raja untuk memastikan kemenangan.',
+      'Untuk pion baris ke-5, kuasai petak kunci c6/d6/e6 dengan Raja terlebih dahulu, lalu dorong pion tanpa skak hingga promosi.',
     takeawayEn:
-      'Always spot the key squares ahead of your passed pawn: for a 5th-rank pawn, occupying c6, d6, or e6 with your king secures the win.',
+      'For a 5th-rank pawn, occupy a key square (c6/d6/e6) with your King first, then push without check all the way to promotion.',
   },
 
   'eg-distant-opposition': {
@@ -1646,59 +1896,59 @@ export const ENDGAME_LESSONS: Record<string, GuidedEndgameLesson> = {
 
   'eg-bishop-knight-mate': {
     introId:
-      'Gajah g4 adalah Gajah petak terang, jadi sudut skakmat yang benar adalah a8 (bukan h8!). Gunakan manuver W-Kuda untuk menggiring Raja Hitam keluar dari h8 menuju a8.',
+      'Gajah f4 adalah Gajah petak gelap—sewarna dengan sudut h8! Kunci Raja Hitam di sudut dengan Raja Putih lalu selesaikan pola skakmat Gajah + Kuda.',
     introEn:
-      'Your g4 Bishop is light-squared, so the winning corner is a8 (not h8!). Use the classic Knight W-maneuver to herd Black\'s King from h8 toward a8.',
+      'Your f4 Bishop is dark-squared—matching the h8 corner! Box Black’s King into the corner with your King and finish the classic Bishop + Knight checkmate.',
     moves: [
       {
-        san: 'Bf5',
-        noteId: 'Langkah reposisi Gajah yang memaksa Raja Hitam keluar dari sudut aman h8.',
-        noteEn: 'A precise bishop move that forces Black\'s king out of the safe h8 corner.',
+        san: 'Kf7',
+        noteId: 'Kunci petak g8 dengan Raja Putih! Raja Hitam kini hanya bisa ke h7.',
+        noteEn: 'Seal g8 with your King! Black’s King can now only step to h7.',
       },
       {
-        san: 'Kg8',
-        noteId: 'Satu-satunya langkah legal Hitam mulai keluar dari sudut.',
-        noteEn: 'Black\'s only legal move steps out of the corner.',
+        san: 'Kh7',
+        noteId: 'Satu-satunya langkah legal Hitam keluar dari h8.',
+        noteEn: 'Black’s only legal move steps to h7.',
       },
       {
-        san: 'Ne5',
-        noteId: 'Kuda memulai manuver W klasik (f3-e5-d7) untuk menutup pelarian Raja Hitam.',
-        noteEn: 'The knight begins the classic W-maneuver (f3-e5-d7) to seal off Black\'s escape.',
+        san: 'Nh4',
+        noteId: 'Arahkan Kuda menuju g6 untuk mengambil kendali petak terang h8 dan memaksa skakmat.',
+        noteEn: 'Swing the Knight toward g6 to cover the light squares and set up the mating net.',
       },
       {
-        san: 'Kf8',
-        noteId: 'Hitam mencoba kabur menuju pusat papan.',
-        noteEn: 'Black tries to run toward the center.',
+        san: 'Kh8',
+        noteId: 'Hitam kembali terjebak di sudut gelap h8.',
+        noteEn: 'Black is trapped back in the dark h8 corner.',
       },
       {
-        san: 'Nd7+',
-        noteId: 'Skak Kuda di d7 memotong petak f8 dan mendorong Raja ke arah sudut terang a8!',
-        noteEn: 'Knight check on d7 cuts off f8 and drives the king toward the winning light corner a8!',
+        san: 'Ng6+',
+        noteId: 'Skak Kuda di g6 mengawal f8 dan mendorong Hitam satu langkah lagi.',
+        noteEn: 'Knight check on g6 covers f8 and forces Black back to h7.',
       },
       {
-        san: 'Ke8',
-        noteId: 'Hitam terpaksa melangkah ke e8 di baris belakang.',
-        noteEn: 'Black is forced along the back rank to e8.',
+        san: 'Kh7',
+        noteId: 'Satu-satunya langkah legal Hitam.',
+        noteEn: 'Black’s only legal reply.',
       },
       {
-        san: 'Ke6',
-        noteId: 'Raja Putih langsung mengunci petak d7, e7, dan f7 agar Hitam tidak kabur ke tengah.',
-        noteEn: 'White\'s king seals off d7, e7, and f7 so Black cannot escape to the center.',
+        san: 'Nf8+',
+        noteId: 'Skak penutup! Kuda di f8 menjaga petak g6 & h7 dan memaksa Raja ke sudut terakhir h8.',
+        noteEn: 'Closing check! The f8 Knight seals h7 and forces Black into the final corner h8.',
       },
       {
-        san: 'Kd8',
-        noteId: 'Hitam makin dekat ke sudut maut a8.',
-        noteEn: 'Black is herded closer to the fatal a8 corner.',
+        san: 'Kh8',
+        noteId: 'Raja Hitam masuk perangkap akhir di h8.',
+        noteEn: 'Black’s King steps into the final trap on h8.',
       },
       {
-        san: 'Kd6',
-        noteId: 'Raja Putih mengawal Kuda d7 dan mengunci baris ke-7—manuver W berlanjut hingga skakmat di a8!',
-        noteEn: 'White\'s king defends d7 and locks the 7th rank—the W-maneuver continues straight to checkmate on a8!',
+        san: 'Be5#',
+        noteId: 'Skakmat Master Gajah + Kuda! Gajah gelap menamatkan di sudut gelap h8.',
+        noteEn: 'Master Bishop + Knight checkmate! The dark-squared Bishop finishes on the dark h8 corner.',
       },
     ],
     takeawayId:
-      'Skakmat Gajah + Kuda selalu dilakukan di sudut yang sewarna dengan Gajah; pakai jalur W-Kuda dan Raja aktif untuk menggiring lawan keluar dari sudut salah.',
+      'Skakmat Gajah + Kuda selesai di sudut yang sewarna dengan Gajah: kunci pelarian dengan Raja + Kuda, lalu akhiri dengan skak diagonal Gajah (Be5#).',
     takeawayEn:
-      'Bishop + Knight mate only works in a corner matching your Bishop\'s color; pair the Knight W-maneuver with your King to herd the enemy king there.',
+      'Bishop + Knight checkmate finishes in a corner matching your Bishop’s color: seal escape squares with King + Knight, then deliver the final diagonal mate (Be5#).',
   },
 };

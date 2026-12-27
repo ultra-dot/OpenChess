@@ -352,7 +352,7 @@ export const ENDGAME_CHALLENGES: EndgameChallenge[] = [
     rating: 2000,
     color: 'w',
     goal: 'win',
-    fen: '7k/8/5K2/8/6B1/5N2/8/8 w - - 0 1',
+    fen: '7k/8/5K2/8/5B2/5N2/8/8 w - - 0 1',
     hint: 'Gajah Putih adalah Gajah gelap, jadi giring Raja Hitam ke sudut petak gelap (h8 atau a1)! Gunakan manuver W-Kuda untuk menutup pelarian.',
     explanation: 'Skakmat Gajah + Kuda hanya bisa dilakukan di sudut yang warnanya sama dengan Gajah kita (h8 atau a1 untuk Gajah gelap).',
     category: 'Skakmat Dasar',

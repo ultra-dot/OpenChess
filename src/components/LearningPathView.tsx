@@ -219,15 +219,16 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
     };
   }, [fen, activeChallenge, settings.showEvalBar, sparringThinking]);
 
-  // Compute expected move squares for hint highlight / arrow
+  // Compute expected move squares for hint highlight / arrow (only on player's turn!)
   const expectedHintSquares = useMemo(() => {
     if (!activeChallenge || solved || sparringMode) return null;
     const expectedSan = activeChallenge.solutionSans[stepIdx];
     if (!expectedSan) return null;
     try {
       const probe = new Chess(fen);
+      if (probe.turn() !== activeChallenge.color) return null;
       const mv = probe.move(expectedSan);
-      if (mv) return { from: mv.from, to: mv.to, san: mv.san };
+      if (mv) return { from: mv.from, to: mv.to, san: mv.san, promotion: mv.promotion };
     } catch {
       return null;
     }
@@ -453,7 +454,11 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
   // =========================================================================
   if (activeChallenge && activeMgIdx !== null) {
     const showLearnArrow =
-      mgMode === 'learn' && !solved && !wrongPending && Boolean(expectedHintSquares);
+      mgMode === 'learn' &&
+      settings.arrowsMode !== 'off' &&
+      !solved &&
+      !wrongPending &&
+      Boolean(expectedHintSquares);
     const hintSquare =
       mgMode === 'practice' && hintLevel >= 1 && expectedHintSquares
         ? expectedHintSquares.from

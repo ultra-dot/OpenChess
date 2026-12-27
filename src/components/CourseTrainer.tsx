@@ -937,6 +937,7 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
     if (lineComplete || arenaThinking || mode === 'arena' || wrongPending) return null;
     try {
       const ch = new Chess(fen);
+      if (ch.turn() !== course.color) return null;
       const san =
         mode === 'puzzles'
           ? coursePuzzles[puzzleIdx]?.puzzle.punishmentSans[puzzleStep]
@@ -944,28 +945,38 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
       if (!san) return null;
       const m = ch.move(san);
       if (!m) return null;
-      return { from: m.from, to: m.to, san: m.san };
+      return { from: m.from, to: m.to, san: m.san, promotion: m.promotion };
     } catch {
       return null;
     }
-  }, [fen, mode, lineComplete, arenaThinking, wrongPending, coursePuzzles, puzzleIdx, puzzleStep, currentLine, ply]);
+  }, [fen, course.color, mode, lineComplete, arenaThinking, wrongPending, coursePuzzles, puzzleIdx, puzzleStep, currentLine, ply]);
 
   const { activeArrows, activeHintSquare, activeHighlights } = useMemo(() => {
     const arrows: BoardArrow[] = [];
+    const seenArrows = new Set<string>();
+    const pushArrow = (a: BoardArrow) => {
+      const k = `${a.from}-${a.to}`;
+      if (!seenArrows.has(k)) {
+        seenArrows.add(k);
+        arrows.push(a);
+      }
+    };
     const highlights: string[] = [];
     let hintSq: string | null = null;
 
     if (hintLevel >= 1 && expectedMoveSquares) {
       hintSq = expectedMoveSquares.from;
-      arrows.push({ from: expectedMoveSquares.from, to: expectedMoveSquares.to, color: '#fa0' });
+      pushArrow({ from: expectedMoveSquares.from, to: expectedMoveSquares.to, color: '#fa0' });
     }
     if (mode === 'learn' && !lineComplete && !wrongPending) {
       const ann = currentLine.moves[ply];
-      if (settings.arrowsMode === 'always' && expectedMoveSquares && hintLevel === 0) {
-        arrows.push({ from: expectedMoveSquares.from, to: expectedMoveSquares.to, color: '#fa0' });
+      if (settings.arrowsMode !== 'off' && expectedMoveSquares && hintLevel === 0) {
+        pushArrow({ from: expectedMoveSquares.from, to: expectedMoveSquares.to, color: '#fa0' });
       }
       if (settings.arrowsMode !== 'off' && ann?.arrows && hintLevel === 0) {
-        arrows.push(...ann.arrows.map((a) => ({ ...a, color: a.color || '#fa0' })));
+        for (const a of ann.arrows) {
+          pushArrow({ ...a, color: a.color || '#fa0' });
+        }
       }
       if (ann?.highlightSquares) {
         highlights.push(...ann.highlightSquares);
@@ -993,7 +1004,7 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
     } else {
       // 2nd click ("Selesaikan"): auto-slide the correct move cleanly!
       setHintsInLine((h) => h + 1);
-      handleUserMove(expectedMoveSquares.from, expectedMoveSquares.to);
+      handleUserMove(expectedMoveSquares.from, expectedMoveSquares.to, expectedMoveSquares.promotion);
     }
   };
 
@@ -1012,7 +1023,7 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
 
   const handleNextMove = () => {
     if (mode === 'learn' && expectedMoveSquares) {
-      handleUserMove(expectedMoveSquares.from, expectedMoveSquares.to);
+      handleUserMove(expectedMoveSquares.from, expectedMoveSquares.to, expectedMoveSquares.promotion);
     }
   };
 
