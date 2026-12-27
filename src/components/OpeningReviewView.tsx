@@ -283,7 +283,7 @@ export const OpeningReviewView: React.FC<OpeningReviewViewProps> = ({
   // First-State: Centered Connect Modal over 2-column Trainer Board Shell
   if (!connectedUser) {
     return (
-      <div className="relative max-w-[1200px] mx-auto px-4 sm:px-6 py-4 min-h-[680px] flex items-center justify-center">
+      <div className="relative max-w-[1200px] mx-auto px-3 sm:px-6 py-4 min-h-[540px] sm:min-h-[680px] flex items-center justify-center">
         {/* Background blurred/dimmed 2-column Trainer Shell (Opening Review aesthetic) */}
         <div
           className="w-full flex flex-col lg:flex-row items-center lg:items-stretch justify-center gap-5 opacity-25 pointer-events-none select-none blur-[1.5px]"

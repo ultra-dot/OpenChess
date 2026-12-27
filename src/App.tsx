@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { Cloud, Flame, LogIn, LogOut, Menu, Settings, Trophy, X } from 'lucide-react';
+import { Cloud, Flame, LogIn, LogOut, Settings, Trophy } from 'lucide-react';
 import type {
   AppRoute,
   AppSettings,
@@ -150,7 +150,6 @@ export function App() {
 
   const [ecoOpenings, setEcoOpenings] = useState<EcoOpening[]>([]);
   const [ecoLoading, setEcoLoading] = useState(true);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showGlobalSettings, setShowGlobalSettings] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [showFullEngineConfirm, setShowFullEngineConfirm] = useState(false);
@@ -358,7 +357,6 @@ export function App() {
           ? (e.state as NavHistoryState)
           : parseUrlLocation();
 
-      setMobileMenuOpen(false);
       setSelectedBookId(state.route === 'books' ? state.bookId ?? null : null);
 
       if (state.route === 'trainer') {
@@ -442,7 +440,6 @@ export function App() {
   const handleNavigate = (next: AppRoute) => {
     setRoute(next);
     setSelectedBookId(null);
-    setMobileMenuOpen(false);
     pushHistory({ route: next, courseId: null, bookId: null });
     window.scrollTo(0, 0);
   };
@@ -513,11 +510,11 @@ export function App() {
   ];
 
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row bg-[#09090b] text-zinc-100">
+    <div className="min-h-dvh flex flex-col lg:flex-row bg-[#09090b] text-zinc-100">
       {/* ===================================================================
           EXACT CHESS.COM FIXED LEFT VERTICAL SIDEBAR (DESKTOP lg+)
       =================================================================== */}
-      <aside className="hidden lg:flex flex-col justify-between w-[196px] shrink-0 bg-[#121215] border-r border-zinc-800/70 sticky top-0 h-screen select-none z-40">
+      <aside className="hidden lg:flex flex-col justify-between w-[196px] shrink-0 bg-[#121215] border-r border-zinc-800/70 sticky top-0 h-dvh select-none z-40">
         <div className="flex flex-col py-4 px-3 gap-1">
           {/* Brand — Crisp balanced Crowned Pawn + Wordmark */}
           <button
@@ -659,86 +656,75 @@ export function App() {
       </aside>
 
       {/* ===================================================================
-          MOBILE TOP BAR + SLIDE-DOWN MENU (< lg)
+          COMPACT MOBILE & TABLET TOP BAR (< lg)
       =================================================================== */}
-      <header className="lg:hidden sticky top-0 z-40 w-full bg-[#121215]/95 backdrop-blur-md border-b border-zinc-800/70 px-4">
-        <div className="h-14 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen((v) => !v)}
-              className="p-1.5 rounded-lg text-zinc-300 hover:bg-zinc-800"
-              aria-label={t('Menu navigasi', 'Navigation menu')}
-            >
-              {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-            </button>
-            <button
-              type="button"
-              onClick={() => handleNavigate('catalog')}
-              className="flex items-center gap-2"
-            >
-              <OpenChessLogo className="w-6 h-6 shrink-0" />
-              <span className="font-nunito font-black text-lg text-white">OpenChess</span>
-            </button>
-          </div>
+      <header className="lg:hidden sticky top-0 z-40 w-full bg-[#121215]/95 backdrop-blur-md border-b border-zinc-800/70 px-3 sm:px-5 pt-[env(safe-area-inset-top)]">
+        <div className="h-13 flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => handleNavigate('catalog')}
+            className="flex items-center gap-2 min-h-[44px] pr-2"
+            aria-label={t('Beranda OpenChess', 'OpenChess Home')}
+          >
+            <OpenChessLogo className="w-6 h-6 shrink-0" />
+            <span className="font-nunito font-black text-[17px] tracking-tight text-white">
+              OpenChess
+            </span>
+          </button>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
+            {!authUser ? (
+              isSupabaseConfigured && (
+                <button
+                  type="button"
+                  onClick={() => setShowAuthModal(true)}
+                  className="h-10 px-2.5 rounded-lg bg-zinc-800/70 hover:bg-zinc-800 border border-zinc-700/70 flex items-center gap-1.5 text-xs font-nunito font-bold text-zinc-100"
+                >
+                  <LogIn className="w-3.5 h-3.5 text-[#81b64c] shrink-0" />
+                  <span>{t('Masuk', 'Sign In')}</span>
+                </button>
+              )
+            ) : (
+              <button
+                type="button"
+                onClick={handleSignOut}
+                className="h-10 px-2.5 rounded-lg bg-[#18181c] border border-zinc-800 flex items-center gap-1.5 text-[11px] font-bold text-zinc-300"
+                title={t('Keluar', 'Sign Out')}
+                aria-label={t('Keluar', 'Sign Out')}
+              >
+                <Cloud
+                  className={`w-3.5 h-3.5 shrink-0 ${
+                    cloudSyncState === 'syncing' ? 'text-amber-400 animate-pulse' : 'text-[#81b64c]'
+                  }`}
+                />
+                <LogOut className="w-3.5 h-3.5 text-zinc-400" />
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => handleNavigate('leaderboards')}
-              className="h-8 px-2.5 rounded-lg bg-[#18181c] border border-zinc-800 flex items-center gap-1 text-xs font-mono font-bold text-white"
+              className="h-10 px-2.5 rounded-lg bg-[#18181c] border border-zinc-800 flex items-center gap-1 text-xs font-mono font-bold text-white"
+              title={t('Rekor & Streak', 'Records & Streak')}
+              aria-label={t('Rekor & Streak', 'Records & Streak')}
             >
               <Flame className="w-3.5 h-3.5 text-amber-400 fill-amber-500" />
               {progress.streak.count}
             </button>
-            <button
-              type="button"
-              onClick={() => setShowGlobalSettings(true)}
-              className="p-1.5 rounded-lg text-zinc-400 hover:text-white"
-              aria-label={t('Pengaturan', 'Settings')}
-            >
-              <Settings className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
 
-        {mobileMenuOpen && (
-          <nav className="pb-3 pt-1 grid grid-cols-2 gap-1.5 border-t border-zinc-800/60">
-            {sidebarNavItems.map((item) => {
-              const active = item.match.includes(route);
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => handleNavigate(item.id)}
-                  className={`h-9 px-3 rounded-lg flex items-center gap-2.5 text-xs font-nunito font-bold ${
-                    active ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-white'
-                  }`}
-                >
-                  <NavChessIcon name={item.icon} className="w-4 h-4 shrink-0" />
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
-            <button
-              type="button"
-              onClick={() => handleNavigate('leaderboards')}
-              className={`h-9 px-3 rounded-lg flex items-center gap-2.5 text-xs font-nunito font-bold ${
-                route === 'leaderboards' ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-white'
-              }`}
-            >
-              <Trophy className="w-4 h-4 shrink-0" />
-              <span>{t('Rekor', 'Records')}</span>
-            </button>
             <button
               type="button"
               onClick={() => handleNavigate('profile')}
-              className={`h-9 px-3 rounded-lg flex items-center gap-2.5 text-xs font-nunito font-bold ${
-                route === 'profile' ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-white'
+              className={`size-10 rounded-lg border flex items-center justify-center p-1 transition ${
+                route === 'profile'
+                  ? 'border-violet-500 bg-violet-500/15'
+                  : 'border-zinc-800 bg-[#18181c]'
               }`}
+              title={t('Profil', 'Profile')}
+              aria-label={t('Profil', 'Profile')}
             >
               <span
-                className="size-4 rounded-[3px] p-[1px] shrink-0 inline-flex items-center justify-center"
+                className="size-6 rounded-[4px] p-0.5 inline-flex items-center justify-center"
                 style={{ backgroundColor: avatarBg }}
               >
                 <ChessPieceSvg
@@ -747,14 +733,22 @@ export function App() {
                   styleVariant={settings.pieceStyle}
                 />
               </span>
-              <span className="truncate">{t('Profil', 'Profile')} ({savedUsername})</span>
             </button>
-          </nav>
-        )}
+
+            <button
+              type="button"
+              onClick={() => setShowGlobalSettings(true)}
+              className="size-10 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/80 flex items-center justify-center"
+              aria-label={t('Pengaturan', 'Settings')}
+            >
+              <Settings className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
       </header>
 
-      {/* Main Content Column */}
-      <div className="flex-1 min-w-0 flex flex-col min-h-screen">
+      {/* Main Content Column (reserves bottom clearance for mobile bottom nav) */}
+      <div className="flex-1 min-w-0 flex flex-col min-h-dvh pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-0">
       <main className="flex-1">
         <Suspense
           fallback={
@@ -975,9 +969,9 @@ export function App() {
 
       {/* Structured clean dark footer on browse pages */}
       {route !== 'trainer' && route !== 'creator' && route !== 'endgames' && route !== 'analysis' && (
-        <footer className="border-t border-zinc-800/70 bg-[#0b0b0e] mt-16 px-4 sm:px-8 pt-10 pb-8">
+        <footer className="border-t border-zinc-800/70 bg-[#0b0b0e] mt-10 sm:mt-16 px-4 sm:px-8 pt-8 sm:pt-10 pb-8">
           <div className="max-w-[1360px] mx-auto">
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-8 pb-8">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-6 sm:gap-8 pb-8">
               {/* Col 1: Brand */}
               <div className="col-span-2 md:col-span-1 space-y-3">
                 <button
@@ -1179,6 +1173,46 @@ export function App() {
         onConfirm={handleConfirmFullEngine}
         language={settings.language}
       />
+
+      {/* ===================================================================
+          MOBILE & TABLET BOTTOM TAB BAR (< lg, 1-thumb primary navigation)
+      =================================================================== */}
+      <nav
+        aria-label={t('Navigasi bawah', 'Bottom navigation')}
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#121215]/95 backdrop-blur-md border-t border-zinc-800/80 pb-[env(safe-area-inset-bottom)]"
+      >
+        <div className="max-w-lg mx-auto grid grid-cols-5 h-15 px-1">
+          {(
+            [
+              { id: 'catalog' as AppRoute, icon: 'pawn' as NavChessIconName, label: t('Beranda', 'Home'), match: ['catalog', 'trainer', 'review', 'creator'] as AppRoute[] },
+              { id: 'path' as AppRoute, icon: 'rook' as NavChessIconName, label: t('Jalur', 'Path'), match: ['path', 'endgames'] as AppRoute[] },
+              { id: 'analysis' as AppRoute, icon: 'queen' as NavChessIconName, label: t('Ulasan', 'Review'), match: ['analysis'] as AppRoute[] },
+              { id: 'books' as AppRoute, icon: 'bishop' as NavChessIconName, label: t('Buku', 'Books'), match: ['books'] as AppRoute[] },
+              { id: 'eco' as AppRoute, icon: 'grid' as NavChessIconName, label: t('Komunitas', 'Community'), match: ['eco'] as AppRoute[] },
+            ]
+          ).map((item) => {
+            const active = item.match.includes(route);
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => handleNavigate(item.id)}
+                className={`flex flex-col items-center justify-center gap-1 min-h-[44px] rounded-lg transition-colors ${
+                  active ? 'text-white' : 'text-zinc-500 active:text-zinc-200'
+                }`}
+              >
+                <NavChessIcon
+                  name={item.icon}
+                  className={`w-[19px] h-[19px] shrink-0 ${active ? 'text-[#81b64c]' : 'text-zinc-400'}`}
+                />
+                <span className="font-nunito font-bold text-[10px] leading-none truncate max-w-full px-0.5">
+                  {item.label}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
     </div>
   );
 }

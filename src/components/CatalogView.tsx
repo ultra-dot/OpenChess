@@ -251,7 +251,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
   };
 
   return (
-    <div className="max-w-[1220px] mx-auto px-4 sm:px-7 pt-6 sm:pt-8 pb-10 space-y-8">
+    <div className="max-w-[1220px] mx-auto px-3 sm:px-7 pt-4 sm:pt-8 pb-10 space-y-6 sm:space-y-8">
       {/* =================================================================
           EXACT CHESS.COM HOME PLAYER BAR (Username left | Streak right)
       ================================================================= */}
@@ -294,7 +294,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
       {/* =================================================================
           EXACT CHESS.COM 4-COLUMN HOME HUB (Balanced Proportions, Zero Dead Void!)
       ================================================================= */}
-      <section className="rounded-2xl bg-[#151519] border border-zinc-800/80 p-4 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 items-stretch">
+      <section className="rounded-2xl bg-[#151519] border border-zinc-800/80 p-3 sm:p-4 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5 sm:gap-4 items-stretch">
         {/* Col 1: Left Quick-Start Column — Proportioned to fill column cleanly like Chess.com */}
         <div className="flex flex-col justify-between gap-3">
           <div className="space-y-2.5">
@@ -529,12 +529,12 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
       {/* Spacious Course Catalog Controls Row: Left (Filters + Wide Search) | Right (2 clean catalog actions) */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-6">
         {/* Left: Filters + Generous Search input */}
-        <div className="flex items-center gap-2.5 flex-1 max-w-lg">
+        <div className="flex items-center gap-2 sm:gap-2.5 flex-1 md:max-w-lg">
           <div className="relative">
             <button
               type="button"
               onClick={() => setShowFiltersMenu((v) => !v)}
-              className="cr-soft-btn h-10 px-3.5 rounded-xl font-nunito font-bold text-sm flex items-center gap-2 whitespace-nowrap"
+              className="cr-soft-btn h-10 px-3 sm:px-3.5 rounded-xl font-nunito font-bold text-sm flex items-center gap-2 whitespace-nowrap"
             >
               <ListFilter className="w-4 h-4 text-zinc-400" />
               {t('Filter', 'Filters')}
@@ -546,7 +546,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
             </button>
 
             {showFiltersMenu && (
-              <div className="absolute left-0 mt-2 w-60 bg-[#18181b] border border-zinc-800 rounded-xl shadow-2xl p-3.5 z-30 space-y-3">
+              <div className="absolute left-0 mt-2 w-[min(15rem,calc(100vw-2rem))] bg-[#18181b] border border-zinc-800 rounded-xl shadow-2xl p-3.5 z-30 space-y-3">
                 <div>
                   <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-1.5">
                     {t('Warna Bidak', 'Piece Color')}
@@ -854,8 +854,8 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                 }}
                 className="cr-card group rounded-xl p-2 md:p-2.5 flex gap-3 md:gap-4 text-left cursor-pointer"
               >
-                {/* Left Square Chessboard Preview (144px mobile, 192px desktop) */}
-                <div className="size-36 md:size-48 shrink-0">
+                {/* Left Square Chessboard Preview (112px phone, 144px sm, 176px md+) */}
+                <div className="size-28 sm:size-36 md:size-44 shrink-0">
                   <MiniBoard
                     fen={course.previewFen}
                     orientation={course.color}
@@ -865,10 +865,10 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                 </div>
 
                 {/* Right Info Column */}
-                <div className="flex-1 min-w-0 flex flex-col justify-between md:h-48 py-0.5 pr-1">
+                <div className="flex-1 min-w-0 flex flex-col justify-between min-h-28 sm:min-h-36 md:h-44 py-0.5 pr-0.5 sm:pr-1">
                   <div>
                     <div className="flex items-start justify-between gap-2">
-                      <h2 className="font-nunito text-[17px] md:text-xl font-extrabold leading-tight tracking-tight text-zinc-50 group-hover:text-fuchsia-300 transition-colors truncate">
+                      <h2 className="font-nunito text-[15px] sm:text-[17px] md:text-xl font-extrabold leading-tight tracking-tight text-zinc-50 group-hover:text-fuchsia-300 transition-colors truncate">
                         {course.title}
                       </h2>
                       {course.isCustom && (

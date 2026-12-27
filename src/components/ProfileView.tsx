@@ -336,14 +336,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     PIECE_STYLE_META.find((p) => p.id === settings.pieceStyle) ?? PIECE_STYLE_META[0];
 
   return (
-    <div className="max-w-[720px] mx-auto px-4 sm:px-6 pt-10 pb-14 space-y-10">
+    <div className="max-w-[720px] mx-auto px-3.5 sm:px-6 pt-6 sm:pt-10 pb-10 sm:pb-14 space-y-8 sm:space-y-10">
       {/* =====================================================================
           1. TOP PROFILE HEADER (Avatar + Editable Username)
       ===================================================================== */}
-      <div className="flex items-center gap-5">
+      <div className="flex items-center gap-3.5 sm:gap-5">
         <div className="relative shrink-0">
           <div
-            className="size-20 rounded-2xl border border-zinc-700/80 p-2.5 flex items-center justify-center shadow-inner transition-colors"
+            className="size-16 sm:size-20 rounded-2xl border border-zinc-700/80 p-2 sm:p-2.5 flex items-center justify-center shadow-inner transition-colors"
             style={{ backgroundColor: avatarBg }}
           >
             <ChessPieceSvg
@@ -403,7 +403,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
           ) : (
             <div className="flex items-center gap-2.5 min-w-0">
-              <h1 className="font-nunito font-black text-3xl sm:text-[34px] tracking-tight text-white truncate leading-tight">
+              <h1 className="font-nunito font-black text-2xl sm:text-[34px] tracking-tight text-white truncate leading-tight">
                 {initialUsername}
               </h1>
               <button
@@ -676,8 +676,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           {t('Tampilan Papan', 'Board Appearance')}
         </h2>
 
-        <div className="grid grid-cols-1 sm:grid-cols-[232px_1fr] gap-7 items-center">
-          <div className="w-[232px] h-[232px] mx-auto sm:mx-0">
+        <div className="grid grid-cols-1 sm:grid-cols-[220px_1fr] gap-5 sm:gap-7 items-center">
+          <div className="w-[200px] h-[200px] sm:w-[220px] sm:h-[220px] mx-auto sm:mx-0">
             <MiniBoard
               fen={PREVIEW_FEN}
               orientation="w"

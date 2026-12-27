@@ -1170,10 +1170,10 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
         </div>
       </div>
 
-      {/* Centered Split-Screen Trainer */}
-      <div className="max-w-[1200px] mx-auto px-4 sm:px-6 flex flex-col lg:flex-row items-center lg:items-stretch justify-center gap-4 lg:gap-5">
+      {/* Centered Split-Screen Trainer (Responsive Phone -> Tablet -> Desktop) */}
+      <div className="max-w-[1200px] mx-auto px-2.5 sm:px-6 flex flex-col md:flex-row items-center md:items-stretch justify-center gap-3.5 md:gap-4 lg:gap-5">
         {/* Left: Eval Bar + Chessboard + Captured Pieces Strips */}
-        <div className={`w-full ${boardMaxWidthClass} flex flex-col gap-1.5`}>
+        <div className={`w-full md:flex-1 min-w-0 ${boardMaxWidthClass} flex flex-col gap-1.5`}>
           <CapturedBar
             fen={fen}
             side={course.color === 'w' ? 'b' : 'w'}
@@ -1218,7 +1218,7 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
         </div>
 
         {/* Right: Dark Panel (zinc-900/50 + white speech bubble + violet Learn + 5 tiles + bottom toolbar) */}
-        <div className="w-full lg:w-[400px] shrink-0 rounded-xl border border-zinc-800/70 bg-zinc-900/50 p-4 flex flex-col justify-between gap-3.5 lg:max-h-[680px]">
+        <div className="w-full md:w-[320px] lg:w-[360px] xl:w-[400px] shrink-0 rounded-xl border border-zinc-800/70 bg-zinc-900/50 p-3 sm:p-4 flex flex-col justify-between gap-3 sm:gap-3.5 md:max-h-[680px]">
           {/* Panel Header: Book icon + Mode + Course Title + #1 Dropdown */}
           <div className="flex items-center justify-between gap-2 relative">
             <div className="flex items-center gap-2 min-w-0">
@@ -1262,7 +1262,7 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
                 </button>
 
                 {showLineDropdown && (
-                  <div className="absolute right-0 mt-1.5 w-72 max-h-72 overflow-y-auto bg-[#18181b] border border-zinc-800 rounded-xl shadow-2xl p-1.5 z-30 space-y-1">
+                  <div className="absolute right-0 mt-1.5 w-[min(18rem,calc(100vw-2rem))] max-h-72 overflow-y-auto bg-[#18181b] border border-zinc-800 rounded-xl shadow-2xl p-1.5 z-30 space-y-1">
                     <p className="px-2 pt-1 pb-0.5 text-[10px] font-bold uppercase tracking-wider text-zinc-500">
                       {t('Pilih Variasi', 'Select Variation')}
                     </p>
@@ -1523,14 +1523,14 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
                       type="button"
                       onClick={() => switchMode(m.id)}
                       title={t(`Buka mode ${m.fullTitle}`, `Open ${m.fullTitle} mode`)}
-                      className={`rounded-xl py-2.5 px-1 flex flex-col items-center justify-center gap-1 border transition ${
+                      className={`min-h-[54px] rounded-xl py-2 px-0.5 sm:px-1 flex flex-col items-center justify-center gap-1 border transition ${
                         active
                           ? 'bg-[#26262d] border-violet-400 text-white'
                           : 'bg-[#18181c] hover:bg-[#232329] border-zinc-800 text-zinc-200'
                       }`}
                     >
                       <Icon className={`w-4 h-4 ${m.iconColor}`} />
-                      <span className="font-nunito font-bold text-[11px] leading-none">
+                      <span className="font-nunito font-bold text-[10px] sm:text-[11px] leading-none truncate max-w-full">
                         {m.label}
                       </span>
                       {m.id === 'practice' ? (

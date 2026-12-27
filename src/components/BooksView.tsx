@@ -554,7 +554,7 @@ export const BooksView: React.FC<BooksViewProps> = ({
   // =========================================================================
   if (!selectedBook || !activeChapter) {
     return (
-      <div className="max-w-[1360px] mx-auto px-4 sm:px-8 pt-8 sm:pt-10 pb-12">
+      <div className="max-w-[1360px] mx-auto px-3 sm:px-8 pt-5 sm:pt-10 pb-10 sm:pb-12">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
           <div>
             <h1 className="font-nunito text-3xl sm:text-[38px] font-extrabold tracking-tight text-white">
@@ -764,9 +764,9 @@ export const BooksView: React.FC<BooksViewProps> = ({
 
   return (
     <div className="w-full py-3 pb-8">
-      <div className="max-w-[1260px] mx-auto px-4 sm:px-6 flex flex-col lg:flex-row items-center lg:items-start justify-center gap-5">
+      <div className="max-w-[1260px] mx-auto px-2.5 sm:px-6 flex flex-col md:flex-row items-center md:items-start justify-center gap-3.5 md:gap-4 lg:gap-5">
         {/* Left: CapturedBar + Eval Bar + Interactive ChessBoard */}
-        <div className="w-full max-w-[650px] flex flex-col gap-2">
+        <div className="w-full md:flex-1 min-w-0 max-w-[650px] flex flex-col gap-2">
           <CapturedBar
             fen={displayFen}
             side={topColor}
@@ -825,7 +825,7 @@ export const BooksView: React.FC<BooksViewProps> = ({
         </div>
 
         {/* Right: Book Reader Panel */}
-        <div className="w-full lg:w-[460px] shrink-0 rounded-xl border border-zinc-800/70 bg-zinc-900/50 p-4 flex flex-col gap-3 lg:h-[700px]">
+        <div className="w-full md:w-[340px] lg:w-[390px] xl:w-[460px] shrink-0 rounded-xl border border-zinc-800/70 bg-zinc-900/50 p-3 sm:p-4 flex flex-col gap-3 md:h-[680px] xl:h-[700px]">
           {/* Header with Back to Shelf & Flip */}
           <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-zinc-800/70 shrink-0">
             <button

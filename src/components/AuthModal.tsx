@@ -151,14 +151,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, language = 
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-3 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label={t('Masuk ke OpenChess', 'Sign in to OpenChess')}
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md bg-[#141417] border border-zinc-800 rounded-2xl p-6 shadow-2xl space-y-5"
+        className="w-full max-w-md max-h-[90dvh] overflow-y-auto bg-[#141417] border border-zinc-800 rounded-2xl p-5 sm:p-6 shadow-2xl space-y-5"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

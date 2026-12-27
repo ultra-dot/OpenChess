@@ -1370,9 +1370,9 @@ export const AnalysisView: React.FC<AnalysisViewProps> = ({
   return (
     <div className="w-full py-3 pb-8">
       {/* Split-Screen 1:1 Chess.com Game Review & Stockfish 19 Workspace */}
-      <div className="max-w-[1260px] mx-auto px-4 sm:px-6 flex flex-col lg:flex-row items-center lg:items-stretch justify-center gap-5">
+      <div className="max-w-[1260px] mx-auto px-2.5 sm:px-6 flex flex-col md:flex-row items-center md:items-stretch justify-center gap-3.5 md:gap-4 lg:gap-5">
         {/* Left: Real Top Player Bar + Eval Bar & Interactive Chessboard + Real Bottom Player Bar */}
-        <div className="w-full max-w-[660px] flex flex-col justify-center gap-1.5">
+        <div className="w-full md:flex-1 min-w-0 max-w-[660px] flex flex-col justify-center gap-1.5">
           <CapturedBar
             fen={displayFen}
             side={topSide}
@@ -1428,7 +1428,7 @@ export const AnalysisView: React.FC<AnalysisViewProps> = ({
         </div>
 
         {/* Right Panel: Exact Chess.com Game Review Panel with Pinned Bottom Controls */}
-        <div className="w-full lg:w-[460px] shrink-0 rounded-xl border border-zinc-800/70 bg-zinc-900/50 flex flex-col overflow-hidden lg:h-[742px]">
+        <div className="w-full md:w-[350px] lg:w-[390px] xl:w-[460px] shrink-0 rounded-xl border border-zinc-800/70 bg-zinc-900/50 flex flex-col overflow-hidden md:h-[700px] xl:h-[742px]">
           {/* 3-Tab Header (with Chess.com Back-to-Summary arrow in Walkthrough mode) */}
           <div className="flex items-stretch border-b border-zinc-800/70 bg-[#121215]">
             {review && reviewStage === 'walkthrough' && rightTab === 'review' && (
@@ -1494,7 +1494,7 @@ export const AnalysisView: React.FC<AnalysisViewProps> = ({
             {rightTab === 'review' && (
               <>
                 {/* Live Stockfish 19 Full NNUE / Lite + Depth Strip */}
-                <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-[#111114] border border-zinc-800/80 text-[11px] shrink-0">
+                <div className="flex flex-wrap items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#111114] border border-zinc-800/80 text-[11px] shrink-0">
                   <div className="flex items-center gap-1.5 min-w-0">
                     <span
                       className={`w-2 h-2 rounded-full shrink-0 ${
@@ -1506,7 +1506,7 @@ export const AnalysisView: React.FC<AnalysisViewProps> = ({
                       }`}
                     />
                     <span className="font-mono font-bold text-zinc-200 truncate">
-                      {engineStatus.flavor === 'full' ? 'Stockfish 19 Full' : 'Stockfish 19 Lite'}
+                      {engineStatus.flavor === 'full' ? 'SF19 Full' : 'SF19 Lite'}
                     </span>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -1516,7 +1516,7 @@ export const AnalysisView: React.FC<AnalysisViewProps> = ({
                           key={flv}
                           type="button"
                           onClick={() => onUpdateSettings({ engineFlavor: flv })}
-                          className={`px-2 py-0.5 rounded-md font-nunito font-bold text-[10px] transition ${
+                          className={`px-2.5 py-1 rounded-md font-nunito font-bold text-[10px] transition ${
                             (settings.engineFlavor ?? 'lite') === flv
                               ? 'bg-emerald-500/25 text-emerald-300'
                               : 'text-zinc-500 hover:text-zinc-300'
@@ -1530,7 +1530,7 @@ export const AnalysisView: React.FC<AnalysisViewProps> = ({
                       value={reviewDepth}
                       onChange={(e) => setReviewDepth(Number(e.target.value) as 14 | 16 | 18)}
                       aria-label={t('Kedalaman Stockfish', 'Stockfish Depth')}
-                      className="bg-zinc-900 border border-zinc-800 rounded-lg px-1.5 py-0.5 font-mono text-[10px] font-bold text-zinc-300 focus:outline-none cursor-pointer"
+                      className="bg-zinc-900 border border-zinc-800 rounded-lg px-2 py-1 font-mono text-[10px] font-bold text-zinc-300 focus:outline-none cursor-pointer"
                     >
                       <option value={14} className="bg-[#18181b]">d14</option>
                       <option value={16} className="bg-[#18181b]">d16</option>

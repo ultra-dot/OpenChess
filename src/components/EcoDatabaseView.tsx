@@ -476,23 +476,23 @@ export const EcoDatabaseView: React.FC<EcoDatabaseViewProps> = ({
     (colorFilter !== 'all' ? 1 : 0) + (volumeFilter !== 'ALL' ? 1 : 0);
 
   return (
-    <div className="max-w-[1360px] mx-auto px-4 sm:px-8 pt-8 sm:pt-10 pb-10">
+    <div className="max-w-[1360px] mx-auto px-3 sm:px-8 pt-5 sm:pt-10 pb-10">
       {/* Clean Centered Community Header — Zero Subtext */}
-      <div className="text-center max-w-2xl mx-auto mb-7">
-        <h1 className="font-nunito text-3xl sm:text-[42px] font-extrabold tracking-tight text-white">
+      <div className="text-center max-w-2xl mx-auto mb-5 sm:mb-7">
+        <h1 className="font-nunito text-2xl sm:text-[42px] font-extrabold tracking-tight text-white">
           {t('Course Komunitas', 'Community Courses')}
         </h1>
       </div>
 
       {/* Exact Single Controls Row  */}
-      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 mb-7">
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 mb-6 sm:mb-7">
         {/* Left: Filters + Search with inline mini board icon */}
-        <div className="flex items-center gap-2.5 flex-1 max-w-md">
+        <div className="flex items-center gap-2 sm:gap-2.5 flex-1 xl:max-w-md">
           <div className="relative">
             <button
               type="button"
               onClick={() => setShowFiltersMenu((v) => !v)}
-              className="cr-soft-btn h-9 px-3.5 rounded-xl font-nunito font-bold text-sm flex items-center gap-2 whitespace-nowrap"
+              className="cr-soft-btn h-10 px-3 sm:px-3.5 rounded-xl font-nunito font-bold text-sm flex items-center gap-2 whitespace-nowrap"
             >
               <ListFilter className="w-4 h-4 text-zinc-300" />
               {t('Filter', 'Filters')}
@@ -504,7 +504,7 @@ export const EcoDatabaseView: React.FC<EcoDatabaseViewProps> = ({
             </button>
 
             {showFiltersMenu && (
-              <div className="absolute left-0 mt-2 w-64 bg-[#18181b] border border-zinc-800 rounded-xl shadow-2xl p-3.5 z-30 space-y-3">
+              <div className="absolute left-0 mt-2 w-[min(16rem,calc(100vw-2rem))] bg-[#18181b] border border-zinc-800 rounded-xl shadow-2xl p-3.5 z-30 space-y-3">
                 <div>
                   <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-1.5">
                     {t('Warna', 'Color')}
@@ -605,7 +605,7 @@ export const EcoDatabaseView: React.FC<EcoDatabaseViewProps> = ({
                 setVisibleCount(16);
               }}
               placeholder={t('Cari pembukaan...', 'Search openings...')}
-              className="w-full h-9 pl-9 pr-10 rounded-xl bg-[#0e0e11] border border-zinc-800/90 text-sm text-white placeholder:text-zinc-500 focus:border-zinc-600 focus:outline-none"
+              className="w-full h-10 pl-9 pr-10 rounded-xl bg-[#0e0e11] border border-zinc-800/90 text-sm text-white placeholder:text-zinc-500 focus:border-zinc-600 focus:outline-none"
             />
             <button
               type="button"
@@ -632,7 +632,7 @@ export const EcoDatabaseView: React.FC<EcoDatabaseViewProps> = ({
             <button
               type="button"
               onClick={() => setShowSortMenu((v) => !v)}
-              className="cr-soft-btn h-9 px-3.5 rounded-xl font-nunito font-bold text-sm flex items-center gap-2"
+              className="cr-soft-btn h-10 px-3.5 rounded-xl font-nunito font-bold text-sm flex items-center gap-2"
             >
               <Flame className="w-4 h-4 text-zinc-400" />
               {sortLabels[sortBy]}
@@ -640,7 +640,7 @@ export const EcoDatabaseView: React.FC<EcoDatabaseViewProps> = ({
             </button>
 
             {showSortMenu && (
-              <div className="absolute right-0 mt-2 w-40 bg-[#18181b] border border-zinc-800 rounded-xl shadow-2xl p-1 z-30">
+              <div className="absolute left-0 sm:left-auto sm:right-0 mt-2 w-40 bg-[#18181b] border border-zinc-800 rounded-xl shadow-2xl p-1 z-30">
                 {(['hot', 'new', 'top', 'coverage'] as SortOption[]).map((opt) => (
                   <button
                     key={opt}
@@ -839,8 +839,8 @@ export const EcoDatabaseView: React.FC<EcoDatabaseViewProps> = ({
                   }}
                   className="cr-card group relative overflow-hidden rounded-xl p-2 md:p-2.5 flex gap-3 md:gap-4 text-left cursor-pointer"
                 >
-                  {/* Left: 144px / 192px square board preview */}
-                  <div className="size-36 md:size-48 shrink-0">
+                  {/* Left: responsive square board preview (112px phone, 144px sm, 176px md+) */}
+                  <div className="size-28 sm:size-36 md:size-44 shrink-0">
                     <MiniBoard
                       fen={fenForItem(item)}
                       orientation={item.color}
@@ -850,11 +850,11 @@ export const EcoDatabaseView: React.FC<EcoDatabaseViewProps> = ({
                   </div>
 
                   {/* Right: Community Card Content Column */}
-                  <div className="font-nunito flex h-36 md:h-48 min-w-0 flex-1 flex-col justify-between py-0.5 pr-0.5">
+                  <div className="font-nunito flex min-h-28 sm:min-h-36 md:h-44 min-w-0 flex-1 flex-col justify-between py-0.5 pr-0.5">
                     <div>
                       {/* Title + Globe "Komunitas" chip */}
                       <div className="flex items-center gap-2 min-h-6">
-                        <h3 className="min-w-0 flex-1 truncate text-[17px] md:text-xl leading-tight font-extrabold tracking-tight text-zinc-50 group-hover:text-sky-300 transition-colors">
+                        <h3 className="min-w-0 flex-1 truncate text-[15px] sm:text-[17px] md:text-xl leading-tight font-extrabold tracking-tight text-zinc-50 group-hover:text-sky-300 transition-colors">
                           {item.title}
                         </h3>
                         <span className="inline-flex items-center gap-1 font-bold whitespace-nowrap text-zinc-400 text-xs shrink-0">

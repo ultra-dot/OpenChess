@@ -550,11 +550,11 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
       : drag?.from ?? selectedSquare;
 
   return (
-    <div className="flex items-stretch gap-2 w-full select-none">
+    <div className="flex items-stretch gap-1.5 sm:gap-2 w-full select-none">
       {/* vertical Eval Bar */}
       {showEvalBar && (
         <div
-          className="relative w-7 sm:w-8 rounded-[3px] overflow-hidden bg-zinc-700 flex flex-col shrink-0"
+          className="relative w-5 sm:w-7 md:w-8 rounded-[3px] overflow-hidden bg-zinc-700 flex flex-col shrink-0"
           title={t(`Evaluasi engine: ${evalLabel}`, `Engine evaluation: ${evalLabel}`)}
           aria-label={t(`Evaluasi engine ${evalLabel}`, `Engine evaluation ${evalLabel}`)}
         >
@@ -570,7 +570,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
             style={{ order: orientation === 'w' ? 2 : 1 }}
           />
           <span
-            className={`absolute inset-x-0 text-[11px] font-semibold text-center leading-none py-1.5 z-10 ${
+            className={`absolute inset-x-0 text-[9px] sm:text-[11px] font-semibold text-center leading-none py-1 sm:py-1.5 z-10 ${
               (orientation === 'w' && whiteWinning) || (orientation === 'b' && !whiteWinning)
                 ? 'bottom-0'
                 : 'top-0'

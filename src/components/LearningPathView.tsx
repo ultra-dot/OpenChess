@@ -473,9 +473,9 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
           <div className="h-full bg-violet-500 transition-all duration-300" style={{ width: `${pct}%` }} />
         </div>
 
-        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 flex flex-col lg:flex-row items-center lg:items-stretch justify-center gap-5">
+        <div className="max-w-[1200px] mx-auto px-2.5 sm:px-6 flex flex-col md:flex-row items-center md:items-stretch justify-center gap-3.5 md:gap-4 lg:gap-5">
           {/* Left: Board */}
-          <div className="w-full max-w-[660px] flex flex-col gap-1.5">
+          <div className="w-full md:flex-1 min-w-0 max-w-[660px] flex flex-col gap-1.5">
             <CapturedBar
               fen={fen}
               side={activeChallenge.color === 'w' ? 'b' : 'w'}
@@ -512,7 +512,7 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
           </div>
 
           {/* Right: Clean Dark Trainer Panel */}
-          <div className="w-full lg:w-[420px] shrink-0 rounded-xl border border-zinc-800/70 bg-zinc-900/50 p-4 flex flex-col justify-between gap-3.5 lg:max-h-[690px]">
+          <div className="w-full md:w-[330px] lg:w-[370px] xl:w-[420px] shrink-0 rounded-xl border border-zinc-800/70 bg-zinc-900/50 p-3 sm:p-4 flex flex-col justify-between gap-3 sm:gap-3.5 md:max-h-[690px]">
             {/* Header + 3-Mode Switcher (Learn · Practice · Arena) */}
             <div className="space-y-2.5 pb-2.5 border-b border-zinc-800/70">
               <div className="flex items-center justify-between gap-2">
@@ -808,10 +808,10 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
   // SUB-VIEW 1: STRUCTURED 3-STAGE LEARNING PATH (OPENING -> MIDDLEGAME -> ENDGAME)
   // =========================================================================
   return (
-    <div className="max-w-[1260px] mx-auto px-4 sm:px-8 pt-8 pb-12 space-y-7">
+    <div className="max-w-[1260px] mx-auto px-3 sm:px-8 pt-5 sm:pt-8 pb-10 sm:pb-12 space-y-6 sm:space-y-7">
       {/* Clean Heading — Zero Subtext */}
       <div className="text-center max-w-2xl mx-auto space-y-3">
-        <h1 className="font-nunito text-3xl sm:text-[42px] font-extrabold tracking-tight text-white">
+        <h1 className="font-nunito text-2xl sm:text-[42px] font-extrabold tracking-tight text-white">
           {t('Jalur Belajar Catur', 'Chess Learning Path')}
         </h1>
         <div className="max-w-md mx-auto space-y-1.5">

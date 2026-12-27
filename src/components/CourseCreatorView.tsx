@@ -616,9 +616,9 @@ export const CourseCreatorView: React.FC<CourseCreatorViewProps> = ({
   return (
     <div className="w-full py-3 pb-8">
       {/* Split Two-Column Workspace */}
-      <div className="max-w-[1220px] mx-auto px-4 sm:px-6 flex flex-col lg:flex-row items-center lg:items-stretch justify-center gap-5">
+      <div className="max-w-[1220px] mx-auto px-2.5 sm:px-6 flex flex-col md:flex-row items-center md:items-stretch justify-center gap-4 lg:gap-5">
         {/* Left: Full-Height Eval Bar + Interactive Chessboard */}
-        <div className="w-full max-w-[680px] flex items-center">
+        <div className="w-full md:flex-1 min-w-0 max-w-[680px] flex items-center">
           <ChessBoard
             fen={currentFen}
             orientation={color}
@@ -638,7 +638,7 @@ export const CourseCreatorView: React.FC<CourseCreatorViewProps> = ({
 
         {/* Right Column: Setup Card (/course-creator/new) OR Course Builder Editor */}
         {phase === 'setup' ? (
-          <div className="w-full lg:w-[440px] shrink-0 rounded-xl border border-zinc-800/60 bg-zinc-900/50 px-6 py-7 flex flex-col justify-center">
+          <div className="w-full md:w-[350px] lg:w-[400px] xl:w-[440px] shrink-0 rounded-xl border border-zinc-800/60 bg-zinc-900/50 px-4 sm:px-6 py-5 sm:py-7 flex flex-col justify-center">
             {/* Clean Header — No Icon Box, No Subtext */}
             <div className="mb-6 flex items-center gap-2.5">
               <NavChessIcon name="rook" className="w-5 h-5 text-zinc-300 shrink-0" />
@@ -815,7 +815,7 @@ export const CourseCreatorView: React.FC<CourseCreatorViewProps> = ({
           /* ================================================================
              COURSE BUILDER EDITOR PANEL
           ================================================================ */
-          <div className="w-full lg:w-[440px] shrink-0 rounded-xl border border-zinc-800/60 bg-zinc-900/50 flex flex-col justify-between lg:h-[680px]">
+          <div className="w-full md:w-[350px] lg:w-[400px] xl:w-[440px] shrink-0 rounded-xl border border-zinc-800/60 bg-zinc-900/50 flex flex-col justify-between md:h-[660px] xl:h-[680px]">
             {/* 1. Editor Header: Icon + inline editable title + Save & Train button */}
             <div className="px-4 pt-4 pb-2 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0 flex-1">

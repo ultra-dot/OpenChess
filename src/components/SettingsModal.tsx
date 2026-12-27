@@ -62,14 +62,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-3 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label={t('Pengaturan Tampilan dan Latihan', 'Display and Training Settings')}
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg max-h-[88vh] overflow-y-auto bg-[#141417] border border-zinc-800 rounded-2xl p-6 shadow-2xl"
+        className="w-full max-w-lg max-h-[90dvh] overflow-y-auto bg-[#141417] border border-zinc-800 rounded-2xl p-4 sm:p-6 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between pb-4 border-b border-zinc-800">
@@ -120,7 +120,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <label className="block text-xs font-bold uppercase tracking-wider text-zinc-400 mb-2.5">
               {t('Tema Papan', 'Board Theme')}
             </label>
-            <div className="grid grid-cols-5 gap-2">
+            <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
               {(Object.keys(BOARD_THEMES) as BoardTheme[]).map((themeKey) => {
                 const themeItem = BOARD_THEMES[themeKey];
                 const active = settings.boardTheme === themeKey;
@@ -155,7 +155,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <label className="block text-xs font-bold uppercase tracking-wider text-zinc-400 mb-2">
               {t('Gaya Bidak', 'Piece Set')}
             </label>
-            <div className="grid grid-cols-4 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {(
                 [
                   { id: 'staunty', label: 'Staunty' },
@@ -255,7 +255,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <label className="block text-xs font-bold uppercase tracking-wider text-zinc-400 mb-2">
                 {t('Ukuran Papan', 'Board Size')}
               </label>
-              <div className="grid grid-cols-4 gap-1.5">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                 {(
                   [
                     { id: 'sm', label: t('Kecil', 'Small') },

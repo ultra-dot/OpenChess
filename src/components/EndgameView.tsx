@@ -566,10 +566,10 @@ export const EndgameView: React.FC<EndgameViewProps> = ({
         />
       </div>
 
-      {/* Split-Screen Endgame Trainer */}
-      <div className="max-w-[1200px] mx-auto px-4 sm:px-6 flex flex-col lg:flex-row items-center lg:items-stretch justify-center gap-5">
+      {/* Split-Screen Endgame Trainer (Phone -> Tablet -> Desktop) */}
+      <div className="max-w-[1200px] mx-auto px-2.5 sm:px-6 flex flex-col md:flex-row items-center md:items-stretch justify-center gap-3.5 md:gap-4 lg:gap-5">
         {/* Left: Captured Bar + Eval Bar + Chessboard */}
-        <div className="w-full max-w-[660px] flex flex-col gap-1.5">
+        <div className="w-full md:flex-1 min-w-0 max-w-[660px] flex flex-col gap-1.5">
           <CapturedBar
             fen={fen}
             side={selected.color === 'w' ? 'b' : 'w'}
@@ -606,7 +606,7 @@ export const EndgameView: React.FC<EndgameViewProps> = ({
         </div>
 
         {/* Right: Clean Dark Zinc Endgame Trainer Panel */}
-        <div className="w-full lg:w-[420px] shrink-0 rounded-xl border border-zinc-800/70 bg-zinc-900/50 p-4 flex flex-col justify-between gap-3.5 lg:max-h-[690px]">
+        <div className="w-full md:w-[330px] lg:w-[370px] xl:w-[420px] shrink-0 rounded-xl border border-zinc-800/70 bg-zinc-900/50 p-3 sm:p-4 flex flex-col justify-between gap-3 sm:gap-3.5 md:max-h-[690px]">
           {/* Header + 3-Mode Switcher + Collapsible Challenge Picker */}
           <div className="space-y-2.5">
             <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-zinc-800/70">
