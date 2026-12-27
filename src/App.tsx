@@ -31,6 +31,7 @@ import { ChessPieceSvg } from './components/ChessPieces';
 import { NavChessIcon, type NavChessIconName } from './components/NavIcons';
 import { SettingsModal } from './components/SettingsModal';
 import { AuthModal } from './components/AuthModal';
+import { EngineDownloadModal } from './components/EngineDownloadModal';
 import { CatalogView } from './components/CatalogView';
 import {
   fetchCloudSync,
@@ -152,6 +153,7 @@ export function App() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showGlobalSettings, setShowGlobalSettings] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
+  const [showFullEngineConfirm, setShowFullEngineConfirm] = useState(false);
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [cloudSyncState, setCloudSyncState] = useState<'idle' | 'syncing' | 'synced'>('idle');
   const cloudHydratedRef = useRef(false);
@@ -273,7 +275,7 @@ export function App() {
 
   useEffect(() => {
     saveSettings(settings);
-    setEngineFlavor(settings.engineFlavor ?? 'full');
+    setEngineFlavor(settings.engineFlavor ?? 'lite');
     document.title =
       (settings.language ?? 'en') === 'en'
         ? 'OpenChess | Chess Opening Trainer & Game Analysis'
@@ -449,7 +451,33 @@ export function App() {
   };
 
   const handleUpdateSettings = (patch: Partial<AppSettings>) => {
+    if (patch.engineFlavor === 'full' && (settings.engineFlavor ?? 'lite') !== 'full') {
+      let alreadyConfirmed = false;
+      try {
+        alreadyConfirmed = localStorage.getItem('openchess_sf_full_confirmed') === '1';
+      } catch {
+        alreadyConfirmed = false;
+      }
+      if (!alreadyConfirmed) {
+        const { engineFlavor: _ignored, ...rest } = patch;
+        if (Object.keys(rest).length > 0) {
+          setSettings((prev) => ({ ...prev, ...rest }));
+        }
+        setShowFullEngineConfirm(true);
+        return;
+      }
+    }
     setSettings((prev) => ({ ...prev, ...patch }));
+  };
+
+  const handleConfirmFullEngine = () => {
+    try {
+      localStorage.setItem('openchess_sf_full_confirmed', '1');
+    } catch {
+      // ignore storage errors
+    }
+    setShowFullEngineConfirm(false);
+    setSettings((prev) => ({ ...prev, engineFlavor: 'full' }));
   };
 
   const handleSaveCustomCourse = (course: Course) => {
@@ -1138,6 +1166,13 @@ export function App() {
       <AuthModal
         open={showAuthModal}
         onClose={() => setShowAuthModal(false)}
+        language={settings.language}
+      />
+
+      <EngineDownloadModal
+        open={showFullEngineConfirm}
+        onCancel={() => setShowFullEngineConfirm(false)}
+        onConfirm={handleConfirmFullEngine}
         language={settings.language}
       />
     </div>

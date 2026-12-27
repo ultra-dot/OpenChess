@@ -192,7 +192,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   {
                     id: 'full' as EngineFlavor,
                     title: 'Stockfish 19 Full',
-                    desc: t('~3600 Elo · 99 MB · Akurasi penuh', '~3600 Elo · 99 MB · Full NNUE'),
+                    desc: t('~3600 Elo · ~95 MB · Akurasi penuh', '~3600 Elo · ~95 MB · Full NNUE'),
                   },
                   {
                     id: 'lite' as EngineFlavor,
@@ -201,7 +201,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   },
                 ]
               ).map((eng) => {
-                const active = (settings.engineFlavor ?? 'full') === eng.id;
+                const active = (settings.engineFlavor ?? 'lite') === eng.id;
                 return (
                   <button
                     key={eng.id}

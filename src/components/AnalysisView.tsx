@@ -215,7 +215,7 @@ export const AnalysisView: React.FC<AnalysisViewProps> = ({
     flavor: 'full' | 'lite';
     status: EngineStatus;
   }>({
-    flavor: settings.engineFlavor ?? 'full',
+    flavor: settings.engineFlavor ?? 'lite',
     status: 'idle',
   });
 
@@ -1517,7 +1517,7 @@ export const AnalysisView: React.FC<AnalysisViewProps> = ({
                           type="button"
                           onClick={() => onUpdateSettings({ engineFlavor: flv })}
                           className={`px-2 py-0.5 rounded-md font-nunito font-bold text-[10px] transition ${
-                            (settings.engineFlavor ?? 'full') === flv
+                            (settings.engineFlavor ?? 'lite') === flv
                               ? 'bg-emerald-500/25 text-emerald-300'
                               : 'text-zinc-500 hover:text-zinc-300'
                           }`}

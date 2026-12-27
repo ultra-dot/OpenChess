@@ -44,6 +44,7 @@ class StockfishManager {
   private queuedStart: (() => void) | null = null;
   private currentMultiPv = 1;
   private currentSkill = 20;
+  private initTimer: number | null = null;
   private statusListeners = new Set<(s: EngineStatus, flavor: EngineFlavor) => void>();
   public status: EngineStatus = 'idle';
 
@@ -62,7 +63,15 @@ class StockfishManager {
     return this.workerFlavor;
   }
 
+  private clearInitTimer(): void {
+    if (this.initTimer !== null) {
+      window.clearTimeout(this.initTimer);
+      this.initTimer = null;
+    }
+  }
+
   public terminate(): void {
+    this.clearInitTimer();
     this.stopCurrent();
     if (this.worker) {
       this.worker.terminate();
@@ -96,6 +105,7 @@ class StockfishManager {
       };
       w.onerror = (ev: ErrorEvent) => {
         ev.preventDefault();
+        this.clearInitTimer();
         // Only auto-fallback to Lite if Full NNUE failed during initial WASM startup (e.g. tight RAM)
         if (flavor === 'full' && !this.ready) {
           this.worker?.terminate();
@@ -114,6 +124,19 @@ class StockfishManager {
         this.setStatus('error', flavor);
         this.flushAllWithFallback();
       };
+      // Guard against silent Worker WASM fetch failures (e.g. offline/CORS unhandled rejection)
+      if (flavor === 'full') {
+        this.clearInitTimer();
+        this.initTimer = window.setTimeout(() => {
+          this.initTimer = null;
+          if (!this.ready && this.workerFlavor === 'full') {
+            this.worker?.terminate();
+            this.worker = null;
+            this.workerFlavor = null;
+            this.init('lite');
+          }
+        }, 45_000);
+      }
       w.postMessage('uci');
     } catch {
       if (flavor === 'full') {
@@ -165,6 +188,7 @@ class StockfishManager {
     }
 
     if (line === 'readyok') {
+      this.clearInitTimer();
       this.ready = true;
       this.setStatus('ready', this.workerFlavor ?? activeEngineFlavor);
       if (this.queuedStart) {
@@ -369,7 +393,7 @@ class StockfishManager {
   }
 }
 
-let activeEngineFlavor: EngineFlavor = 'full';
+let activeEngineFlavor: EngineFlavor = 'lite';
 
 // Primary Stockfish 19 worker (supports Full 99MB NNUE or Lite 1.8MB)
 const stockfish = new StockfishManager();

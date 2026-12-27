@@ -489,7 +489,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                   Game Review
                 </span>
                 <span className="font-mono font-bold text-zinc-400 shrink-0">
-                  SF19 {settings.engineFlavor === 'lite' ? 'Lite' : 'Full'}
+                  SF19 {(settings.engineFlavor ?? 'lite') === 'full' ? 'Full' : 'Lite'}
                 </span>
               </div>
               <div className="h-1.5 flex items-center">

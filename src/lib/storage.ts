@@ -46,8 +46,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   confettiEnabled: true,
   showCoordinates: true,
   lichessToken: '',
-  // Keep production default on fast 1.76 MB Lite NNUE; users can opt-in to 95 MB Full NNUE (R2) anytime
-  engineFlavor: import.meta.env.PROD ? 'lite' : 'full',
+  // Fast 1.8 MB Lite NNUE by default; switching to Full (~95 MB) prompts user confirmation once
+  engineFlavor: 'lite',
 };
 
 export const DEFAULT_PROGRESS: UserProgress = {

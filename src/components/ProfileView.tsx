@@ -861,7 +861,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   className="h-8 px-2.5 rounded-lg hover:bg-zinc-900 text-sm text-zinc-300 hover:text-white flex items-center gap-2 transition"
                 >
                   <span>
-                    {settings.engineFlavor === 'lite' ? 'Stockfish 19 Lite' : 'Stockfish 19 Full'}
+                    {(settings.engineFlavor ?? 'lite') === 'full' ? 'Stockfish 19 Full' : 'Stockfish 19 Lite'}
                   </span>
                   <ChevronDown className="w-3.5 h-3.5 text-zinc-500" />
                 </button>
@@ -882,13 +882,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                           setShowEngineMenu(false);
                         }}
                         className={`w-full px-2.5 py-2 rounded-lg text-xs font-semibold flex items-center justify-between transition ${
-                          (settings.engineFlavor ?? 'full') === eng.id
+                          (settings.engineFlavor ?? 'lite') === eng.id
                             ? 'bg-violet-600/25 text-white'
                             : 'text-zinc-300 hover:bg-zinc-800'
                         }`}
                       >
                         <span>{eng.label}</span>
-                        {(settings.engineFlavor ?? 'full') === eng.id && (
+                        {(settings.engineFlavor ?? 'lite') === eng.id && (
                           <Check className="w-3.5 h-3.5 text-violet-400" />
                         )}
                       </button>
