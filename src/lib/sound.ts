@@ -29,7 +29,44 @@ export type ChessSoundType =
   | 'wrong'
   | 'complete';
 
-export function playChessSound(type: ChessSoundType, enabled = true): void {
+export type ChessHapticType = ChessSoundType | 'pickup';
+
+const HAPTIC_PATTERNS: Record<ChessHapticType, number | number[]> = {
+  pickup: 6,
+  move: 10,
+  castle: [10, 45, 10],
+  capture: 18,
+  promote: [12, 30, 18],
+  check: [16, 35, 16],
+  checkmate: [18, 40, 26, 40, 35],
+  stalemate: [14, 35, 14],
+  correct: [12, 30, 18],
+  wrong: [26, 42, 26],
+  complete: [15, 35, 22],
+};
+
+/**
+ * Tactile mobile haptic feedback via Vibration API (safe no-op on desktop/unsupported browsers).
+ */
+export function triggerChessHaptic(type: ChessHapticType): void {
+  if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') return;
+  try {
+    if (
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    ) {
+      return;
+    }
+    navigator.vibrate(HAPTIC_PATTERNS[type]);
+  } catch {
+    // Ignore restricted/unsupported vibration calls
+  }
+}
+
+export function playChessSound(type: ChessSoundType, enabled = true, skipHaptic = false): void {
+  if (!skipHaptic) {
+    triggerChessHaptic(type);
+  }
   if (!enabled) return;
   const ctx = getCtx();
   if (!ctx) return;
@@ -70,8 +107,8 @@ export function playChessSound(type: ChessSoundType, enabled = true): void {
     }
 
     case 'castle': {
-      playChessSound('move', true);
-      setTimeout(() => playChessSound('move', true), 75);
+      playChessSound('move', true, true);
+      setTimeout(() => playChessSound('move', true, true), 75);
       break;
     }
 
@@ -236,30 +273,29 @@ export function playSoundForMove(
   move?: { san?: string; captured?: string; promotion?: string } | null,
   enabled = true
 ): void {
-  if (!enabled) return;
   if (chessAfterMove.isCheckmate()) {
-    playChessSound('checkmate', true);
+    playChessSound('checkmate', enabled);
     return;
   }
   if (chessAfterMove.isStalemate() || chessAfterMove.isDraw()) {
-    playChessSound('stalemate', true);
+    playChessSound('stalemate', enabled);
     return;
   }
   if (chessAfterMove.inCheck()) {
-    playChessSound('check', true);
+    playChessSound('check', enabled);
     return;
   }
   if (move?.promotion) {
-    playChessSound('promote', true);
+    playChessSound('promote', enabled);
     return;
   }
   if (move?.san?.startsWith('O-O')) {
-    playChessSound('castle', true);
+    playChessSound('castle', enabled);
     return;
   }
-  if (move?.captured) {
-    playChessSound('capture', true);
+  if (move?.captured || move?.san?.includes('x')) {
+    playChessSound('capture', enabled);
     return;
   }
-  playChessSound('move', true);
+  playChessSound('move', enabled);
 }

@@ -161,14 +161,26 @@ export const BooksView: React.FC<BooksViewProps> = ({
       return {
         fens: [new Chess().fen()],
         lastMoves: [null as { from: string; to: string } | null],
-        expectedMoves: [] as Array<{ from: string; to: string; san: string; promotion?: string }>,
+        expectedMoves: [] as Array<{
+          from: string;
+          to: string;
+          san: string;
+          promotion?: string;
+          captured?: string;
+        }>,
         chapterPgn: '',
       };
     }
     const ch = new Chess(activeChapter.startFen || undefined);
     const fens: string[] = [ch.fen()];
     const lastMoves: Array<{ from: string; to: string } | null> = [null];
-    const expectedMoves: Array<{ from: string; to: string; san: string; promotion?: string }> = [];
+    const expectedMoves: Array<{
+      from: string;
+      to: string;
+      san: string;
+      promotion?: string;
+      captured?: string;
+    }> = [];
 
     for (const m of activeChapter.moves) {
       try {
@@ -181,6 +193,7 @@ export const BooksView: React.FC<BooksViewProps> = ({
           to: mv.to,
           san: mv.san,
           promotion: mv.promotion,
+          captured: mv.captured,
         });
       } catch {
         break;
@@ -277,22 +290,27 @@ export const BooksView: React.FC<BooksViewProps> = ({
     }
   }, [safeCursor]);
 
-  const stepTo = (nextPly: number, withSound = false) => {
+  const stepTo = (nextPly: number, withSound = true) => {
     if (!activeChapter) return;
     const clamped = Math.max(0, Math.min(activeChapter.moves.length, nextPly));
+    const changed = clamped !== safeCursor || Boolean(freeExploreFen);
     setIsAutoPlaying(false);
     setFreeExploreFen(null);
     setCursor(clamped);
-    if (withSound && clamped > 0) {
-      const mv = chapterTimeline.expectedMoves[clamped - 1];
-      const nextFen = chapterTimeline.fens[clamped];
-      if (mv && nextFen) {
-        try {
-          playSoundForMove(new Chess(nextFen), mv as never, settings.soundEnabled);
-        } catch {
-          playChessSound('move', settings.soundEnabled);
+    if (withSound && changed) {
+      if (clamped > 0 && clamped >= safeCursor) {
+        const mv = chapterTimeline.expectedMoves[clamped - 1];
+        const nextFen = chapterTimeline.fens[clamped];
+        if (mv && nextFen) {
+          try {
+            playSoundForMove(new Chess(nextFen), mv, settings.soundEnabled);
+            return;
+          } catch {
+            // fallback to move sound below
+          }
         }
       }
+      playChessSound('move', settings.soundEnabled);
     }
   };
 

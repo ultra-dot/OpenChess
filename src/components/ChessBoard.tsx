@@ -11,6 +11,7 @@ import type {
 import { ChessPieceSvg, getPieceDataUri } from './ChessPieces';
 import { ClassificationBadge } from './ClassificationBadge';
 import { formatEvalScore } from '../lib/engine';
+import { triggerChessHaptic } from '../lib/sound';
 
 // cm-chessboard color tokens
 export const BOARD_THEMES: Record<
@@ -439,6 +440,9 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
       const piece = chess.get(sq as Square);
       if (!piece) return;
       e.preventDefault();
+      if (e.pointerType === 'touch') {
+        triggerChessHaptic('pickup');
+      }
       try {
         boardRef.current?.setPointerCapture(e.pointerId);
       } catch {
