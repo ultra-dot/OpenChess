@@ -1,10 +1,23 @@
 import { Chess } from 'chess.js';
 import type { EngineFlavor, EngineLine } from '../types/chess';
 
+function resolveStockfishFullWorkerUrl(): string {
+  const configured = (import.meta.env.VITE_STOCKFISH_FULL_URL as string | undefined)?.trim();
+  if (!configured) return '/stockfish/stockfish-19-single.js';
+  // Same-origin Worker loader with remote .wasm URL in hash (avoids cross-origin Worker SecurityError)
+  let wasmUrl = configured;
+  if (wasmUrl.endsWith('/')) {
+    wasmUrl = `${wasmUrl}stockfish-19-single.wasm`;
+  } else if (wasmUrl.endsWith('.js')) {
+    wasmUrl = wasmUrl.replace(/\.js$/i, '.wasm');
+  } else if (!wasmUrl.endsWith('.wasm')) {
+    wasmUrl = `${wasmUrl}/stockfish-19-single.wasm`;
+  }
+  return `/stockfish/stockfish-19-single.js#${encodeURIComponent(wasmUrl)}`;
+}
+
 const STOCKFISH_URLS: Record<EngineFlavor, string> = {
-  full:
-    (import.meta.env.VITE_STOCKFISH_FULL_URL as string | undefined)?.trim() ||
-    '/stockfish/stockfish-19-single.js',
+  full: resolveStockfishFullWorkerUrl(),
   lite: '/stockfish/stockfish-19-lite-single.js',
 };
 

@@ -46,10 +46,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   confettiEnabled: true,
   showCoordinates: true,
   lichessToken: '',
-  engineFlavor:
-    import.meta.env.PROD && !(import.meta.env.VITE_STOCKFISH_FULL_URL as string | undefined)?.trim()
-      ? 'lite'
-      : 'full',
+  // Keep production default on fast 1.76 MB Lite NNUE; users can opt-in to 95 MB Full NNUE (R2) anytime
+  engineFlavor: import.meta.env.PROD ? 'lite' : 'full',
 };
 
 export const DEFAULT_PROGRESS: UserProgress = {
