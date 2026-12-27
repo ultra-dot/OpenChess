@@ -25,6 +25,7 @@ import type {
   AppSettings,
   BookChapter,
   ChessBook,
+  MoveClassification,
   PieceColor,
   UserProgress,
 } from '../types/chess';
@@ -32,10 +33,36 @@ import { CHESS_BOOKS } from '../data/books';
 import { localizeBook } from '../lib/contentI18n';
 import { ChessBoard, MiniBoard, type BoardArrow, type BoardBadge } from './ChessBoard';
 import { CapturedBar } from './CapturedBar';
+import { ClassificationBadge } from './ClassificationBadge';
 import { OpenChessLogo } from './OpenChessLogo';
 import { evaluateFenAsync } from '../lib/engine';
+import { CLASSIFICATION_META } from '../lib/gameReview';
 import { playChessSound, playSoundForMove } from '../lib/sound';
-import { translateBookCategory, translateColor, translateDifficulty } from '../lib/i18n';
+import {
+  translateBookCategory,
+  translateClassification,
+  translateColor,
+  translateDifficulty,
+} from '../lib/i18n';
+
+function detectBookMoveClassification(note?: string): MoveClassification | null {
+  if (!note) return null;
+  if (/\b(brilliant|brilian)\b|!!/i.test(note)) return 'brilliant';
+  if (/\b(blunder|kesalahan fatal)\b|\?\?/i.test(note)) return 'blunder';
+  if (/\b(inaccuracy|kurang akurat)\b|\?!/i.test(note)) return 'inaccuracy';
+  if (/\b(mistake|kesalahan)\b|\(\?\)/i.test(note)) return 'mistake';
+  if (/\b(key move|langkah kunci|great move|langkah hebat|decisive|crucial)\b|\(!\)|[KQRBN]?[a-h]?x?[a-h][1-8][+#]?!(?!!)/i.test(note)) {
+    return 'great';
+  }
+  return null;
+}
+
+function cleanBookNotePrefix(note: string, classification: MoveClassification | null): string {
+  if (!classification) return note;
+  return note
+    .replace(/^(BRILLIANT|BRILIAN|BLUNDER FATAL|BLUNDER|GREAT MOVE|KEY MOVE|LANGKAH KUNCI|MISTAKE|KESALAHAN)[!?:.\s—–-]+/i, '')
+    .trim();
+}
 
 interface BooksViewProps {
   settings: AppSettings;
@@ -381,9 +408,10 @@ export const BooksView: React.FC<BooksViewProps> = ({
         (!activeQuizExpected.promotion || mv.promotion === activeQuizExpected.promotion);
 
       if (isMatch) {
+        const solvedCls = detectBookMoveClassification(activeQuizAnnotation?.note);
         playSoundForMove(ch, mv, settings.soundEnabled);
         setCursor(activeQuizMoveIdx + 1);
-        setQuizBadge({ square: mv.to, type: 'correct' });
+        setQuizBadge({ square: mv.to, type: solvedCls ?? 'correct' });
         setQuizState('solved');
         setQuizWrongSan(null);
         if (!quizHadMistakeOnCurrent) {
@@ -412,9 +440,10 @@ export const BooksView: React.FC<BooksViewProps> = ({
 
   const handleRevealQuizAnswer = () => {
     if (activeQuizMoveIdx === null || !activeQuizExpected) return;
+    const solvedCls = detectBookMoveClassification(activeQuizAnnotation?.note);
     setQuizHadMistakeOnCurrent(true);
     setCursor(activeQuizMoveIdx + 1);
-    setQuizBadge({ square: activeQuizExpected.to, type: 'best' });
+    setQuizBadge({ square: activeQuizExpected.to, type: solvedCls ?? 'best' });
     setQuizState('solved');
     setQuizWrongSan(null);
     playChessSound('move', settings.soundEnabled);
@@ -474,10 +503,17 @@ export const BooksView: React.FC<BooksViewProps> = ({
   const moveRows = useMemo(() => {
     if (!activeChapter) return [];
     const startTurnBlack = new Chess(activeChapter.startFen || undefined).turn() === 'b';
+    type SheetMove = {
+      ply: number;
+      san: string;
+      hasNote: boolean;
+      isQuiz: boolean;
+      classification: MoveClassification | null;
+    };
     const rows: Array<{
       moveNum: number;
-      white?: { ply: number; san: string; hasNote: boolean; isQuiz: boolean };
-      black?: { ply: number; san: string; hasNote: boolean; isQuiz: boolean };
+      white?: SheetMove;
+      black?: SheetMove;
     }> = [];
     let moveNum = activeChapter.startFen
       ? Math.max(1, parseInt(activeChapter.startFen.split(' ')[5] || '1', 10))
@@ -488,7 +524,13 @@ export const BooksView: React.FC<BooksViewProps> = ({
       const m = activeChapter.moves[0];
       rows.push({
         moveNum,
-        black: { ply: 1, san: m.san, hasNote: Boolean(m.note), isQuiz: Boolean(m.isQuiz) },
+        black: {
+          ply: 1,
+          san: m.san,
+          hasNote: Boolean(m.note),
+          isQuiz: Boolean(m.isQuiz),
+          classification: detectBookMoveClassification(m.note),
+        },
       });
       moveNum++;
       i = 1;
@@ -504,6 +546,7 @@ export const BooksView: React.FC<BooksViewProps> = ({
           san: wMove.san,
           hasNote: Boolean(wMove.note),
           isQuiz: Boolean(wMove.isQuiz),
+          classification: detectBookMoveClassification(wMove.note),
         },
         black: bMove
           ? {
@@ -511,6 +554,7 @@ export const BooksView: React.FC<BooksViewProps> = ({
               san: bMove.san,
               hasNote: Boolean(bMove.note),
               isQuiz: Boolean(bMove.isQuiz),
+              classification: detectBookMoveClassification(bMove.note),
             }
           : undefined,
       });
@@ -689,7 +733,28 @@ export const BooksView: React.FC<BooksViewProps> = ({
       ? activeChapter.players?.white || translateColor('w', lang)
       : activeChapter.players?.black || translateColor('b', lang);
 
-  // Coach Bubble content
+  // Active move classification (Read mode current move OR Quiz mode solved move)
+  const activeBookMove =
+    !freeExploreFen && readerMode === 'read' && safeCursor > 0
+      ? activeChapter.moves[safeCursor - 1] ?? null
+      : !freeExploreFen && readerMode === 'quiz' && quizState === 'solved'
+      ? activeQuizAnnotation ?? null
+      : null;
+  const activeClassification: MoveClassification | null = activeBookMove
+    ? detectBookMoveClassification(activeBookMove.note)
+    : null;
+  const activeClassificationMeta = activeClassification
+    ? CLASSIFICATION_META[activeClassification]
+    : null;
+
+  const activeBoardBadge: BoardBadge | null =
+    readerMode === 'quiz'
+      ? quizBadge
+      : !freeExploreFen && lastMove && activeClassification
+      ? { square: lastMove.to, type: activeClassification }
+      : null;
+
+  // Coach Note content
   let coachText = '';
   if (freeExploreFen) {
     coachText = t(
@@ -703,12 +768,13 @@ export const BooksView: React.FC<BooksViewProps> = ({
         `Chapter quiz complete! You got ${quizFirstTryCorrect} of ${quizMoveIndices.length} right on the first try.`
       );
     } else if (quizState === 'solved') {
-      coachText =
+      const rawNote =
         activeQuizAnnotation?.note ||
         t(
           `Tepat! ${activeQuizExpected?.san} adalah langkah kunci dari bab ini.`,
           `Correct! ${activeQuizExpected?.san} is the key move from this chapter.`
         );
+      coachText = cleanBookNotePrefix(rawNote, activeClassification);
     } else if (quizState === 'wrong') {
       coachText = t(
         `${quizWrongSan} bukan langkah yang dimainkan di buku ini. Coba lagi, atau klik "Petunjuk Bidak" untuk melihat petak asalnya.`,
@@ -723,7 +789,7 @@ export const BooksView: React.FC<BooksViewProps> = ({
         );
     }
   } else {
-    coachText =
+    const rawRead =
       safeCursor === 0
         ? activeChapter.summary
         : activeChapter.moves[safeCursor - 1]?.note ||
@@ -731,13 +797,30 @@ export const BooksView: React.FC<BooksViewProps> = ({
             `Langkah ${Math.ceil(safeCursor / 2)}: ${activeChapter.moves[safeCursor - 1]?.san}. Tekan → atau klik langkah berikutnya.`,
             `Move ${Math.ceil(safeCursor / 2)}: ${activeChapter.moves[safeCursor - 1]?.san}. Press → or click the next move.`
           );
+    coachText = safeCursor > 0 ? cleanBookNotePrefix(rawRead, activeClassification) : rawRead;
   }
 
+  const chapterProgressPct =
+    readerMode === 'quiz'
+      ? Math.round((quizStepIdx / Math.max(1, quizMoveIndices.length)) * 100)
+      : Math.round((safeCursor / Math.max(1, activeChapter.moves.length)) * 100);
+
   return (
-    <div className="w-full py-3 pb-8">
-      <div className="max-w-[1260px] mx-auto px-2.5 sm:px-6 flex flex-col md:flex-row items-center md:items-start justify-center gap-3.5 md:gap-4 lg:gap-5">
+    <div className="w-full pb-8">
+      {/* Subtle full-width OpenChess green progress strip */}
+      <div className="w-full h-1 bg-zinc-900 mb-3.5">
+        <div
+          className="h-full transition-all duration-300"
+          style={{
+            width: `${chapterProgressPct}%`,
+            backgroundColor: activeClassificationMeta?.color ?? '#81b64c',
+          }}
+        />
+      </div>
+
+      <div className="max-w-[1260px] mx-auto px-2.5 sm:px-6 flex flex-col md:flex-row items-center md:items-start justify-center gap-4 lg:gap-6">
         {/* Left: CapturedBar + Eval Bar + Interactive ChessBoard */}
-        <div className="w-full md:flex-1 min-w-0 max-w-[650px] flex flex-col gap-2">
+        <div className="w-full md:flex-1 min-w-0 max-w-[650px] flex flex-col gap-1.5">
           <CapturedBar
             fen={displayFen}
             side={topColor}
@@ -771,10 +854,11 @@ export const BooksView: React.FC<BooksViewProps> = ({
             lastMove={freeExploreFen ? null : lastMove}
             arrows={activeArrows}
             hintSquare={quizHintSquare}
-            badge={readerMode === 'quiz' ? quizBadge : null}
+            badge={activeBoardBadge}
             showEvalBar={settings.showEvalBar}
             evalCp={evalCp}
             evalMate={evalMate}
+            language={lang}
             onMove={handleBoardMove}
           />
           <CapturedBar
@@ -795,65 +879,69 @@ export const BooksView: React.FC<BooksViewProps> = ({
           />
         </div>
 
-        {/* Right: Book Reader Panel */}
-        <div className="w-full md:w-[340px] lg:w-[390px] xl:w-[460px] shrink-0 rounded-xl border border-zinc-800/70 bg-zinc-900/50 p-3 sm:p-4 flex flex-col gap-3 md:h-[680px] xl:h-[700px]">
-          {/* Header with Back to Shelf & Flip */}
-          <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-zinc-800/70 shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                setIsAutoPlaying(false);
-                setSelectedBook(null);
-              }}
-              className="cr-soft-btn h-8 px-3 rounded-lg font-nunito font-bold text-xs flex items-center gap-1.5 shrink-0"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" /> {t('Buku', 'Books')}
-            </button>
-            <div className="min-w-0 flex-1 text-center">
-              <p className="font-nunito font-extrabold text-xs text-zinc-100 truncate">
-                {selectedBook.title}
-              </p>
-              <p className="text-[11px] text-zinc-500 truncate">{selectedBook.author}</p>
+        {/* Right: Single-Surface OpenChess Book Reader Panel */}
+        <aside className="w-full md:w-[340px] lg:w-[390px] xl:w-[440px] shrink-0 rounded-2xl border border-zinc-800/80 bg-[#121216] flex flex-col md:h-[680px] xl:h-[700px] overflow-hidden">
+          {/* TIER 1: Minimal Flat Header (Books Back + Title + Flip) */}
+          <div className="px-4 sm:px-5 py-3 border-b border-zinc-800/70 flex items-center justify-between gap-2 shrink-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsAutoPlaying(false);
+                  setSelectedBook(null);
+                }}
+                title={t('Kembali ke daftar buku', 'Back to books')}
+                aria-label={t('Kembali ke daftar buku', 'Back to books')}
+                className="p-1 -ml-1 rounded-md text-zinc-400 hover:text-white hover:bg-zinc-800/60 transition shrink-0"
+              >
+                <ArrowLeft className="w-4 h-4" />
+              </button>
+              <div className="min-w-0">
+                <p className="font-nunito font-extrabold text-[14px] text-white truncate leading-tight">
+                  {selectedBook.title}
+                </p>
+                <p className="text-[11px] text-zinc-500 truncate">{selectedBook.author}</p>
+              </div>
             </div>
             <button
               type="button"
               onClick={() => setFlipped((f) => !f)}
-              className="cr-soft-btn size-8 rounded-lg flex items-center justify-center shrink-0"
+              className="size-8 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/60 flex items-center justify-center transition shrink-0"
               title={t('Putar papan', 'Flip board')}
               aria-label={t('Putar papan', 'Flip board')}
             >
-              <FlipVertical2 className="w-3.5 h-3.5 text-zinc-300" />
+              <FlipVertical2 className="w-4 h-4" />
             </button>
           </div>
 
-          {/* Chapter Picker Dropdown */}
-          <div className="relative shrink-0">
+          {/* Flat Chapter Selector Strip */}
+          <div className="relative border-b border-zinc-800/70 shrink-0">
             <button
               type="button"
               onClick={() => setChapterListOpen((v) => !v)}
-              className="w-full px-3 py-2 rounded-xl bg-[#141418] border border-zinc-800 hover:border-zinc-700 flex items-center justify-between gap-2 text-left transition"
+              className="w-full px-4 sm:px-5 py-2.5 hover:bg-zinc-900/60 flex items-center justify-between gap-2 text-left transition"
             >
               <div className="min-w-0 flex items-center gap-2">
                 {isChapterDone ? (
-                  <CheckCircle2 className="w-4 h-4 text-[#81b64c] shrink-0" />
+                  <CheckCircle2 className="w-3.5 h-3.5 text-[#81b64c] shrink-0" />
                 ) : (
-                  <BookOpen className="w-4 h-4 text-zinc-400 shrink-0" />
+                  <BookOpen className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
                 )}
                 <div className="min-w-0">
-                  <p className="font-nunito font-extrabold text-xs text-white truncate">
+                  <p className="font-nunito font-bold text-xs text-zinc-100 truncate">
                     {activeChapter.title}
                   </p>
                   {activeChapter.source && (
-                    <p className="text-[11px] text-zinc-500 truncate">{activeChapter.source}</p>
+                    <p className="text-[10.5px] text-zinc-500 truncate">{activeChapter.source}</p>
                   )}
                 </div>
               </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <span className="text-[11px] font-mono text-zinc-400">
+              <div className="flex items-center gap-1 shrink-0">
+                <span className="text-[11px] font-mono text-zinc-500">
                   {chapterIdx + 1}/{selectedBook.chapters.length}
                 </span>
                 <ChevronDown
-                  className={`w-4 h-4 text-zinc-400 transition-transform ${
+                  className={`w-3.5 h-3.5 text-zinc-500 transition-transform ${
                     chapterListOpen ? 'rotate-180' : ''
                   }`}
                 />
@@ -861,7 +949,7 @@ export const BooksView: React.FC<BooksViewProps> = ({
             </button>
 
             {chapterListOpen && (
-              <div className="absolute z-30 left-0 right-0 mt-1.5 rounded-xl bg-[#16161b] border border-zinc-700/80 shadow-2xl max-h-64 overflow-y-auto p-1.5 space-y-1">
+              <div className="absolute z-30 left-3 right-3 mt-1 rounded-xl bg-[#16161b] border border-zinc-800 shadow-2xl max-h-64 overflow-y-auto p-1.5 space-y-0.5">
                 {selectedBook.chapters.map((ch, idx) => {
                   const chDone = completedChapters.includes(ch.id);
                   const chQuizzes = ch.moves.filter((m) => m.isQuiz).length;
@@ -872,8 +960,8 @@ export const BooksView: React.FC<BooksViewProps> = ({
                       onClick={() => handleSelectChapter(idx)}
                       className={`w-full px-2.5 py-2 rounded-lg text-left flex items-center justify-between gap-2 transition ${
                         idx === chapterIdx
-                          ? 'bg-zinc-800 text-white'
-                          : 'text-zinc-300 hover:bg-zinc-800/50'
+                          ? 'bg-[#81b64c]/15 text-white font-bold'
+                          : 'text-zinc-300 hover:bg-zinc-800/70'
                       }`}
                     >
                       <div className="min-w-0 flex items-center gap-2">
@@ -898,152 +986,219 @@ export const BooksView: React.FC<BooksViewProps> = ({
             )}
           </div>
 
-          {/* 2-Tab Mode Switcher: Mode Baca vs Mode Kuis */}
-          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#121216] border border-zinc-800/80 shrink-0">
+          {/* Flat Underline Mode Tabs: Read · Quiz */}
+          <div className="px-4 sm:px-5 border-b border-zinc-800/70 flex items-center gap-6 shrink-0">
             <button
               type="button"
               onClick={() => handleSwitchMode('read')}
-              className={`h-8 rounded-lg font-nunito font-bold text-xs flex items-center justify-center gap-1.5 transition ${
-                readerMode === 'read'
-                  ? 'bg-zinc-800 text-white'
-                  : 'text-zinc-400 hover:text-zinc-200'
+              className={`relative py-2.5 font-nunito font-extrabold text-[13px] inline-flex items-center gap-1.5 transition ${
+                readerMode === 'read' ? 'text-white' : 'text-zinc-500 hover:text-zinc-200'
               }`}
             >
-              <BookOpen className="w-3.5 h-3.5" /> {t('Mode Baca', 'Read Mode')}
+              <BookOpen
+                className={`w-3.5 h-3.5 ${
+                  readerMode === 'read' ? 'text-[#81b64c]' : 'text-zinc-500'
+                }`}
+              />
+              {t('Baca', 'Read')}
+              {readerMode === 'read' && (
+                <span className="absolute inset-x-0 bottom-0 h-[2px] bg-[#81b64c] rounded-full" />
+              )}
             </button>
             <button
               type="button"
               onClick={() => handleSwitchMode('quiz')}
               disabled={quizMoveIndices.length === 0}
-              className={`h-8 rounded-lg font-nunito font-bold text-xs flex items-center justify-center gap-1.5 transition disabled:opacity-40 ${
-                readerMode === 'quiz'
-                  ? 'bg-[#81b64c] text-zinc-950'
-                  : 'text-zinc-400 hover:text-zinc-200'
+              className={`relative py-2.5 font-nunito font-extrabold text-[13px] inline-flex items-center gap-1.5 transition disabled:opacity-35 ${
+                readerMode === 'quiz' ? 'text-white' : 'text-zinc-500 hover:text-zinc-200'
               }`}
             >
-              <GraduationCap className="w-3.5 h-3.5" /> {t('Mode Kuis', 'Quiz Mode')} ({quizMoveIndices.length})
+              <GraduationCap
+                className={`w-3.5 h-3.5 ${
+                  readerMode === 'quiz' ? 'text-[#81b64c]' : 'text-zinc-500'
+                }`}
+              />
+              {t('Kuis', 'Quiz')}
+              <span
+                className={`font-mono text-[11px] font-semibold tabular-nums ${
+                  readerMode === 'quiz' ? 'text-[#81b64c]' : 'text-zinc-600'
+                }`}
+              >
+                {quizMoveIndices.length}
+              </span>
+              {readerMode === 'quiz' && (
+                <span className="absolute inset-x-0 bottom-0 h-[2px] bg-[#81b64c] rounded-full" />
+              )}
             </button>
           </div>
 
-          {/* Scrollable Body: Coach Bubble + Quiz Actions / Move Sheet + Takeaways */}
-          <div className="flex-1 min-h-0 flex flex-col gap-3 overflow-y-auto pr-0.5">
-            {/* Coach Speech Bubble */}
-            <div className="flex items-start gap-2.5 shrink-0">
-              <OpenChessLogo className="w-7 h-7 shrink-0 mt-1" />
-              <div className="relative flex-1 bg-white text-zinc-900 rounded-xl px-3.5 py-2.5 shadow-sm">
-                <span
-                  className="absolute -left-1.5 top-3.5 w-3 h-3 rotate-45 bg-white"
-                  aria-hidden="true"
-                />
-                {readerMode === 'quiz' && quizState !== 'done' && (
-                  <p className="relative z-10 text-[10px] font-extrabold uppercase tracking-wider text-zinc-500 mb-0.5">
-                    {t(
-                      `Kuis ${quizStepIdx + 1} dari ${quizMoveIndices.length}`,
-                      `Quiz ${quizStepIdx + 1} of ${quizMoveIndices.length}`
-                    )}
-                  </p>
-                )}
-                <p className="relative z-10 text-[13.5px] leading-relaxed font-medium">
-                  {coachText}
-                </p>
-              </div>
-            </div>
-
-            {/* Quiz Mode Action Controls */}
-            {readerMode === 'quiz' && (
-              <div className="flex flex-wrap gap-2 shrink-0">
-                {(quizState === 'asking' || quizState === 'wrong') && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setQuizHintLevel((lvl) => (lvl < 2 ? ((lvl + 1) as 1 | 2) : 2))
-                      }
-                      className="cr-soft-btn flex-1 h-9 rounded-xl font-nunito font-bold text-xs flex items-center justify-center gap-1.5"
-                    >
-                      <Lightbulb className="w-3.5 h-3.5 text-amber-400" />
-                      {quizHintLevel === 0
-                        ? t('Petunjuk Bidak', 'Piece Hint')
-                        : quizHintLevel === 1
-                          ? t('Tunjukkan Panah', 'Show Arrow')
-                          : t('Panah Aktif', 'Arrow Shown')}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleRevealQuizAnswer}
-                      className="cr-soft-btn flex-1 h-9 rounded-xl font-nunito font-bold text-xs flex items-center justify-center gap-1.5"
-                    >
-                      <Eye className="w-3.5 h-3.5 text-zinc-400" /> {t('Lihat Jawaban', 'Show Answer')}
-                    </button>
-                  </>
-                )}
-                {quizState === 'solved' && (
-                  <button
-                    type="button"
-                    onClick={advanceToNextQuiz}
-                    className="w-full h-10 rounded-xl bg-[#81b64c] hover:bg-[#90c459] text-zinc-950 font-nunito font-extrabold text-sm flex items-center justify-center gap-1.5 transition"
+          {/* TIER 2: Scrollable Body — Immersive Classification Note + Quiz Actions / Move Sheet + Takeaways */}
+          <div className="flex-1 min-h-0 flex flex-col gap-4 overflow-y-auto px-4 sm:px-5 py-4">
+            {/* Hero Coach Note with Dynamic Classification Accent & Badge */}
+            <div
+              className="pl-3.5 border-l-2 space-y-2 transition-colors shrink-0"
+              style={{
+                borderColor:
+                  readerMode === 'quiz' && quizState === 'wrong'
+                    ? '#ef4444'
+                    : activeClassificationMeta?.color ?? '#81b64c',
+              }}
+            >
+              {activeClassification && activeBookMove && activeClassificationMeta ? (
+                <div className="flex items-center gap-2">
+                  <ClassificationBadge
+                    classification={activeClassification}
+                    size="sm"
+                    language={lang}
+                  />
+                  <span
+                    className="font-nunito font-black text-sm tracking-tight"
+                    style={{ color: activeClassificationMeta.color }}
                   >
-                    {quizStepIdx + 1 < quizMoveIndices.length
-                      ? t('Soal Berikutnya', 'Next Question')
-                      : t('Selesaikan Kuis', 'Finish Quiz')}
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
-                )}
-                {quizState === 'done' && (
-                  <div className="w-full flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => resetQuizForChapter(quizMoveIndices)}
-                      className="cr-soft-btn flex-1 h-9 rounded-xl font-nunito font-bold text-xs flex items-center justify-center gap-1.5"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5" /> {t('Ulangi Kuis', 'Retry Quiz')}
-                    </button>
-                    {chapterIdx + 1 < selectedBook.chapters.length && (
+                    {activeBookMove.san} · {translateClassification(activeClassification, lang)}
+                  </span>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2">
+                  <OpenChessLogo className="w-4 h-4 shrink-0" />
+                  <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-zinc-500">
+                    {readerMode === 'quiz' && quizState !== 'done'
+                      ? t(
+                          `Kuis ${quizStepIdx + 1} dari ${quizMoveIndices.length}`,
+                          `Quiz ${quizStepIdx + 1} of ${quizMoveIndices.length}`
+                        )
+                      : safeCursor === 0
+                      ? t('Ringkasan Bab', 'Chapter Overview')
+                      : `${t('Langkah', 'Move')} ${Math.ceil(safeCursor / 2)} · ${
+                          activeChapter.moves[safeCursor - 1]?.san ?? ''
+                        }`}
+                  </span>
+                </div>
+              )}
+
+              <p className="text-[14px] leading-relaxed text-zinc-100 font-medium">
+                {coachText}
+              </p>
+
+              {/* Quiz Mode Action Controls */}
+              {readerMode === 'quiz' && (
+                <div className="pt-1 flex flex-wrap gap-2">
+                  {(quizState === 'asking' || quizState === 'wrong') && (
+                    <>
                       <button
                         type="button"
-                        onClick={() => handleSelectChapter(chapterIdx + 1)}
-                        className="flex-1 h-9 rounded-xl bg-[#81b64c] hover:bg-[#90c459] text-zinc-950 font-nunito font-extrabold text-xs flex items-center justify-center gap-1.5 transition"
+                        onClick={() =>
+                          setQuizHintLevel((lvl) => (lvl < 2 ? ((lvl + 1) as 1 | 2) : 2))
+                        }
+                        className="h-8 px-3 rounded-lg text-zinc-300 hover:text-white hover:bg-zinc-800/80 font-nunito font-bold text-xs inline-flex items-center gap-1.5 transition"
                       >
-                        {t('Bab Berikutnya', 'Next Chapter')} <ArrowRight className="w-3.5 h-3.5" />
+                        <Lightbulb className="w-3.5 h-3.5 text-amber-400" />
+                        {quizHintLevel === 0
+                          ? t('Petunjuk Bidak', 'Piece Hint')
+                          : quizHintLevel === 1
+                            ? t('Tunjukkan Panah', 'Show Arrow')
+                            : t('Panah Aktif', 'Arrow Shown')}
                       </button>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
+                      <button
+                        type="button"
+                        onClick={handleRevealQuizAnswer}
+                        className="h-8 px-3 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/80 font-nunito font-bold text-xs inline-flex items-center gap-1.5 transition"
+                      >
+                        <Eye className="w-3.5 h-3.5" /> {t('Lihat Jawaban', 'Show Answer')}
+                      </button>
+                    </>
+                  )}
+                  {quizState === 'solved' && (
+                    <button
+                      type="button"
+                      onClick={advanceToNextQuiz}
+                      className="h-9 px-4 rounded-lg bg-[#81b64c] hover:bg-[#73a443] text-zinc-950 font-nunito font-black text-xs inline-flex items-center gap-1.5 transition"
+                    >
+                      {quizStepIdx + 1 < quizMoveIndices.length
+                        ? t('Soal Berikutnya', 'Next Question')
+                        : t('Selesaikan Kuis', 'Finish Quiz')}
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                  {quizState === 'done' && (
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => resetQuizForChapter(quizMoveIndices)}
+                        className="h-9 px-3.5 rounded-lg text-zinc-300 hover:text-white hover:bg-zinc-800/80 font-nunito font-bold text-xs inline-flex items-center gap-1.5 transition"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" /> {t('Ulangi Kuis', 'Retry Quiz')}
+                      </button>
+                      {chapterIdx + 1 < selectedBook.chapters.length && (
+                        <button
+                          type="button"
+                          onClick={() => handleSelectChapter(chapterIdx + 1)}
+                          className="h-9 px-4 rounded-lg bg-[#81b64c] hover:bg-[#73a443] text-zinc-950 font-nunito font-black text-xs inline-flex items-center gap-1.5 transition"
+                        >
+                          {t('Bab Berikutnya', 'Next Chapter')} <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
 
-            {/* 2-Column Move Sheet (Read Mode) */}
+            {/* 2-Column Move Sheet with Inline Classification Badges (Read Mode) */}
             {readerMode === 'read' && (
               <div
                 ref={moveListRef}
-                className="rounded-xl bg-[#0e0e11] border border-zinc-800/90 p-2 max-h-[210px] overflow-y-auto font-mono text-xs shrink-0"
+                className="border-t border-zinc-800/60 pt-3 max-h-[210px] overflow-y-auto font-mono text-xs shrink-0"
               >
                 {moveRows.map((row) => (
                   <div
                     key={row.moveNum}
-                    className="grid grid-cols-[34px_1fr_1fr] items-center gap-1 py-0.5 border-b border-zinc-900/80 last:border-b-0"
+                    className="grid grid-cols-[30px_1fr_1fr] items-center gap-1 py-0.5"
                   >
-                    <span className="text-zinc-600 text-[11px] pl-1">{row.moveNum}.</span>
+                    <span className="text-zinc-600 text-[11px]">{row.moveNum}.</span>
                     {row.white ? (
                       <button
                         type="button"
                         data-ply={row.white.ply}
                         onClick={() => stepTo(row.white!.ply, true)}
-                        className={`px-2 py-1 rounded text-left flex items-center justify-between transition ${
+                        className={`px-2 py-1 rounded-md text-left flex items-center justify-between gap-1.5 transition ${
                           !freeExploreFen && safeCursor === row.white.ply
-                            ? 'bg-zinc-700/90 text-white font-bold'
-                            : 'text-zinc-300 hover:bg-zinc-800/70'
+                            ? 'bg-zinc-800 text-white font-bold'
+                            : 'text-zinc-300 hover:bg-zinc-800/50'
                         }`}
+                        style={
+                          !freeExploreFen && safeCursor === row.white.ply && row.white.classification
+                            ? {
+                                backgroundColor: `${CLASSIFICATION_META[row.white.classification].color}26`,
+                                color: '#ffffff',
+                              }
+                            : undefined
+                        }
                       >
-                        <span>{row.white.san}</span>
-                        {row.white.isQuiz ? (
+                        <span
+                          style={
+                            row.white.classification === 'brilliant' ||
+                            row.white.classification === 'blunder'
+                              ? { color: CLASSIFICATION_META[row.white.classification].color }
+                              : undefined
+                          }
+                        >
+                          {row.white.san}
+                        </span>
+                        {row.white.classification ? (
+                          <ClassificationBadge
+                            classification={row.white.classification}
+                            size="xs"
+                            language={lang}
+                          />
+                        ) : row.white.isQuiz ? (
                           <span
                             className="size-1.5 rounded-full bg-[#81b64c]"
                             title={t('Momen Kuis', 'Quiz Moment')}
                           />
                         ) : row.white.hasNote ? (
                           <span
-                            className="size-1.5 rounded-full bg-zinc-500"
+                            className="size-1.5 rounded-full bg-zinc-600"
                             title={t('Ada catatan', 'Has note')}
                           />
                         ) : null}
@@ -1057,21 +1212,44 @@ export const BooksView: React.FC<BooksViewProps> = ({
                         type="button"
                         data-ply={row.black.ply}
                         onClick={() => stepTo(row.black!.ply, true)}
-                        className={`px-2 py-1 rounded text-left flex items-center justify-between transition ${
+                        className={`px-2 py-1 rounded-md text-left flex items-center justify-between gap-1.5 transition ${
                           !freeExploreFen && safeCursor === row.black.ply
-                            ? 'bg-zinc-700/90 text-white font-bold'
-                            : 'text-zinc-300 hover:bg-zinc-800/70'
+                            ? 'bg-zinc-800 text-white font-bold'
+                            : 'text-zinc-300 hover:bg-zinc-800/50'
                         }`}
+                        style={
+                          !freeExploreFen && safeCursor === row.black.ply && row.black.classification
+                            ? {
+                                backgroundColor: `${CLASSIFICATION_META[row.black.classification].color}26`,
+                                color: '#ffffff',
+                              }
+                            : undefined
+                        }
                       >
-                        <span>{row.black.san}</span>
-                        {row.black.isQuiz ? (
+                        <span
+                          style={
+                            row.black.classification === 'brilliant' ||
+                            row.black.classification === 'blunder'
+                              ? { color: CLASSIFICATION_META[row.black.classification].color }
+                              : undefined
+                          }
+                        >
+                          {row.black.san}
+                        </span>
+                        {row.black.classification ? (
+                          <ClassificationBadge
+                            classification={row.black.classification}
+                            size="xs"
+                            language={lang}
+                          />
+                        ) : row.black.isQuiz ? (
                           <span
                             className="size-1.5 rounded-full bg-[#81b64c]"
                             title={t('Momen Kuis', 'Quiz Moment')}
                           />
                         ) : row.black.hasNote ? (
                           <span
-                            className="size-1.5 rounded-full bg-zinc-500"
+                            className="size-1.5 rounded-full bg-zinc-600"
                             title={t('Ada catatan', 'Has note')}
                           />
                         ) : null}
@@ -1084,9 +1262,9 @@ export const BooksView: React.FC<BooksViewProps> = ({
               </div>
             )}
 
-            {/* Key Takeaways (hidden during active Quiz to prevent spoilers) */}
+            {/* Key Takeaways (quiet flat list, no box-in-box!) */}
             {(readerMode === 'read' || quizState === 'done') && (
-              <div className="p-3 rounded-xl bg-[#131317] border border-zinc-800/80 space-y-1.5">
+              <div className="border-t border-zinc-800/60 pt-3 space-y-2">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
                   {t('Poin Kunci Bab Ini', 'Key Takeaways')}
                 </p>
@@ -1094,7 +1272,7 @@ export const BooksView: React.FC<BooksViewProps> = ({
                   {activeChapter.takeaways.map((tip, i) => (
                     <li
                       key={i}
-                      className="text-xs text-zinc-300 flex items-start gap-2 leading-relaxed"
+                      className="text-xs text-zinc-400 flex items-start gap-2 leading-relaxed"
                     >
                       <CheckCircle2 className="w-3.5 h-3.5 text-[#81b64c] shrink-0 mt-0.5" />
                       <span>{tip}</span>
@@ -1105,15 +1283,15 @@ export const BooksView: React.FC<BooksViewProps> = ({
             )}
           </div>
 
-          {/* Bottom Toolbar: Playback + Trainer/SF19 Actions */}
-          <div className="space-y-2 pt-2.5 border-t border-zinc-800/70 shrink-0">
+          {/* TIER 3: Flat Ghost Playback + Footer Actions */}
+          <div className="border-t border-zinc-800/70 bg-[#0f0f13] px-3 sm:px-4 py-2 space-y-1.5 shrink-0">
             {readerMode === 'read' && (
-              <div className="grid grid-cols-5 gap-1.5">
+              <div className="grid grid-cols-5 gap-1">
                 <button
                   type="button"
                   disabled={safeCursor === 0}
                   onClick={() => stepTo(0)}
-                  className="cr-soft-btn h-9 rounded-lg flex items-center justify-center disabled:opacity-35"
+                  className="h-8 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/60 flex items-center justify-center disabled:opacity-30 transition"
                   aria-label={t('Awal bab', 'Start')}
                   title={t('Awal bab', 'Start')}
                 >
@@ -1123,7 +1301,7 @@ export const BooksView: React.FC<BooksViewProps> = ({
                   type="button"
                   disabled={safeCursor === 0}
                   onClick={() => stepTo(safeCursor - 1)}
-                  className="cr-soft-btn h-9 rounded-lg flex items-center justify-center disabled:opacity-35"
+                  className="h-8 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/60 flex items-center justify-center disabled:opacity-30 transition"
                   aria-label={t('Langkah sebelumnya', 'Previous move')}
                   title={t('Langkah sebelumnya', 'Previous move')}
                 >
@@ -1139,7 +1317,7 @@ export const BooksView: React.FC<BooksViewProps> = ({
                       setIsAutoPlaying((p) => !p);
                     }
                   }}
-                  className="cr-soft-btn h-9 rounded-lg flex items-center justify-center"
+                  className="h-8 rounded-lg text-zinc-300 hover:text-white hover:bg-zinc-800/60 flex items-center justify-center transition"
                   aria-label={
                     isAutoPlaying ? t('Jeda otomatis', 'Pause') : t('Putar otomatis', 'Auto-play')
                   }
@@ -1157,7 +1335,7 @@ export const BooksView: React.FC<BooksViewProps> = ({
                   type="button"
                   disabled={safeCursor >= activeChapter.moves.length}
                   onClick={() => stepTo(safeCursor + 1, true)}
-                  className="cr-soft-btn h-9 rounded-lg flex items-center justify-center disabled:opacity-35"
+                  className="h-8 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/60 flex items-center justify-center disabled:opacity-30 transition"
                   aria-label={t('Langkah berikutnya', 'Next move')}
                   title={t('Langkah berikutnya', 'Next move')}
                 >
@@ -1167,7 +1345,7 @@ export const BooksView: React.FC<BooksViewProps> = ({
                   type="button"
                   disabled={safeCursor >= activeChapter.moves.length}
                   onClick={() => stepTo(activeChapter.moves.length)}
-                  className="cr-soft-btn h-9 rounded-lg flex items-center justify-center disabled:opacity-35"
+                  className="h-8 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/60 flex items-center justify-center disabled:opacity-30 transition"
                   aria-label={t('Akhir bab', 'End')}
                   title={t('Akhir bab', 'End')}
                 >
@@ -1176,19 +1354,19 @@ export const BooksView: React.FC<BooksViewProps> = ({
               </div>
             )}
 
-            <div className="flex gap-2">
+            <div className="flex items-center justify-between gap-2 pt-0.5">
               <button
                 type="button"
                 onClick={() => onAnalyzePgn(chapterTimeline.chapterPgn)}
-                className="cr-soft-btn flex-1 h-9 rounded-xl font-nunito font-bold text-xs flex items-center justify-center gap-1.5"
+                className="h-8 px-2.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/60 font-nunito font-bold text-xs inline-flex items-center gap-1.5 transition"
               >
-                <Cpu className="w-3.5 h-3.5 text-zinc-400" /> {t('Ulas di Game Review', 'Open in Game Review')}
+                <Cpu className="w-3.5 h-3.5" /> {t('Buka di Game Review', 'Open in Game Review')}
               </button>
               {chapterIdx + 1 < selectedBook.chapters.length && readerMode === 'read' && (
                 <button
                   type="button"
                   onClick={() => handleSelectChapter(chapterIdx + 1)}
-                  className="cr-soft-btn px-3 h-9 rounded-xl font-nunito font-bold text-xs flex items-center justify-center gap-1 shrink-0"
+                  className="h-8 px-3 rounded-lg text-[#a3d96c] hover:text-white hover:bg-[#81b64c]/15 font-nunito font-extrabold text-xs inline-flex items-center gap-1 transition shrink-0"
                   title={t('Lanjut ke bab berikutnya', 'Go to next chapter')}
                 >
                   {t(`Bab ${chapterIdx + 2}`, `Ch. ${chapterIdx + 2}`)}{' '}
@@ -1197,7 +1375,7 @@ export const BooksView: React.FC<BooksViewProps> = ({
               )}
             </div>
           </div>
-        </div>
+        </aside>
       </div>
     </div>
   );
