@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Chess } from 'chess.js';
 import confetti from 'canvas-confetti';
 import {
+  BookOpen,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -10,18 +11,24 @@ import {
   List,
   RotateCcw,
   Settings,
+  Swords,
+  Target,
+  Undo2,
 } from 'lucide-react';
 import type { AppSettings, EndgameChallenge, UserProgress } from '../types/chess';
 import { ENDGAME_CHALLENGES } from '../data/endgames';
+import { ENDGAME_LESSONS, type GuidedEndgameLesson } from '../data/endgameLessons';
 import { localizeEndgame } from '../lib/contentI18n';
-import { ChessBoard, type BoardArrow } from './ChessBoard';
+import { ChessBoard, type BoardArrow, type BoardBadge } from './ChessBoard';
 import { CapturedBar } from './CapturedBar';
 import { OpenChessLogo } from './OpenChessLogo';
 import { NavChessIcon } from './NavIcons';
 import { SettingsModal } from './SettingsModal';
 import { evaluateEndgameMoveAtElo, evaluateFenAsync } from '../lib/engine';
-import { playSoundForMove } from '../lib/sound';
+import { playChessSound, playSoundForMove } from '../lib/sound';
 import { translateColor, translateEndgameCategory } from '../lib/i18n';
+
+type EndgameMode = 'learn' | 'practice' | 'arena';
 
 interface EndgameViewProps {
   progress: UserProgress;
@@ -44,7 +51,7 @@ export const EndgameView: React.FC<EndgameViewProps> = ({
 }) => {
   const lang = settings.language ?? 'en';
   const isEn = lang === 'en';
-  const t = (id: string, en: string) => (isEn ? en : id);
+  const t = useCallback((id: string, en: string) => (isEn ? en : id), [isEn]);
 
   const localizedChallenges = useMemo(
     () => ENDGAME_CHALLENGES.map((eg) => localizeEndgame(eg, lang)),
@@ -56,50 +63,109 @@ export const EndgameView: React.FC<EndgameViewProps> = ({
     const found = ENDGAME_CHALLENGES.findIndex((c) => c.id === initialChallengeId);
     return found >= 0 ? found : 0;
   })();
+
   const [selectedIdx, setSelectedIdx] = useState(initialIndex);
   const selected: EndgameChallenge = localizedChallenges[selectedIdx] ?? localizedChallenges[0];
+  const lesson: GuidedEndgameLesson | null = ENDGAME_LESSONS[selected.id] ?? null;
+
+  const [egMode, setEgMode] = useState<EndgameMode>(() => {
+    const first = ENDGAME_CHALLENGES[initialIndex] ?? ENDGAME_CHALLENGES[0];
+    return progress.completedEndgames.includes(first.id) ? 'arena' : 'learn';
+  });
 
   const [fen, setFen] = useState(selected.fen);
+  const [stepIdx, setStepIdx] = useState(0);
   const [moveHistory, setMoveHistory] = useState<string[]>([]);
   const [lastMove, setLastMove] = useState<{ from: string; to: string } | null>(null);
+  const [boardBadge, setBoardBadge] = useState<BoardBadge | null>(null);
+  const [wrongPending, setWrongPending] = useState<{
+    prevFen: string;
+    prevLastMove: { from: string; to: string } | null;
+  } | null>(null);
   const [thinking, setThinking] = useState(false);
-  const [hintStep, setHintStep] = useState<0 | 1 | 2>(0); // 0=none, 1=teal square (-50 Elo), 2=best move arrow
+
+  // Practice/Arena 2-stage hint state
+  const [hintStep, setHintStep] = useState<0 | 1 | 2>(0);
   const [hintBestUci, setHintBestUci] = useState<string | null>(null);
   const [hintBestSan, setHintBestSan] = useState<string | null>(null);
   const [hintPenaltyUsed, setHintPenaltyUsed] = useState(false);
   const [hintLoading, setHintLoading] = useState(false);
 
   const [outcome, setOutcome] = useState<'playing' | 'won' | 'draw' | 'lost'>('playing');
-  const [message, setMessage] = useState(selected.explanation);
+  const [message, setMessage] = useState('');
   const [evalCp, setEvalCp] = useState(400);
   const [evalMate, setEvalMate] = useState<number | undefined>(undefined);
 
   const [showChallengesDrawer, setShowChallengesDrawer] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [customTargetElo, setCustomTargetElo] = useState<number | null>(null);
-  // Maintain full Chess instance with move history so 3-fold repetition & 50-move draws are detected accurately,
-  // plus a session counter to discard stale async Stockfish replies when resetting or switching challenges!
+
   const gameRef = useRef<Chess>(new Chess(selected.fen));
   const sessionIdRef = useRef<number>(1);
+  const timerRef = useRef<number | null>(null);
 
   const activeElo = customTargetElo ?? selected.rating;
 
-  // Keep initial explanation synced when switching language before making a move
-  useEffect(() => {
-    if (moveHistory.length === 0 && outcome === 'playing' && hintStep === 0) {
-      setMessage(selected.explanation);
+  const clearPending = useCallback(() => {
+    sessionIdRef.current += 1;
+    if (timerRef.current) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
     }
-  }, [selected.explanation, moveHistory.length, outcome, hintStep]);
+  }, []);
+
+  const buildLearnPrompt = useCallback(
+    (ch: EndgameChallenge, ply: number, prevOppNote?: string) => {
+      const l = ENDGAME_LESSONS[ch.id];
+      if (!l) return ch.explanation;
+      const step = l.moves[ply];
+      const intro = isEn ? l.introEn : l.introId;
+      const stepNote = step ? (isEn ? step.noteEn : step.noteId) : ch.hint;
+      const parts: string[] = [];
+      if (ply === 0 && intro) parts.push(intro);
+      if (prevOppNote) parts.push(prevOppNote);
+      if (stepNote && !parts.includes(stepNote)) parts.push(stepNote);
+      return parts.join(' ');
+    },
+    [isEn]
+  );
+
+  // Sync initial message on mount or language change when before move 1
+  useEffect(() => {
+    if (moveHistory.length === 0 && outcome === 'playing' && hintStep === 0 && !wrongPending) {
+      if (egMode === 'learn') {
+        setMessage(buildLearnPrompt(selected, 0));
+      } else if (egMode === 'practice') {
+        setMessage(
+          t(
+            `Uji teknik ${selected.title} tanpa panah panduan!`,
+            `Test the ${selected.title} technique without guide arrows!`
+          )
+        );
+      } else {
+        setMessage(selected.explanation);
+      }
+    }
+  }, [selected, egMode, moveHistory.length, outcome, hintStep, wrongPending, buildLearnPrompt, t]);
 
   const loadChallenge = useCallback(
-    (idx: number) => {
+    (idx: number, forcedMode?: EndgameMode) => {
+      clearPending();
       const ch = localizedChallenges[idx] ?? localizedChallenges[0];
-      sessionIdRef.current += 1;
+      const hasLesson = Boolean(ENDGAME_LESSONS[ch.id]?.moves.length);
+      const alreadyDone = progress.completedEndgames.includes(ch.id);
+      const nextMode: EndgameMode =
+        forcedMode ?? (hasLesson && !alreadyDone ? 'learn' : hasLesson ? 'practice' : 'arena');
+
       gameRef.current = new Chess(ch.fen);
       setSelectedIdx(idx);
+      setEgMode(nextMode);
       setFen(ch.fen);
+      setStepIdx(0);
       setMoveHistory([]);
       setLastMove(null);
+      setBoardBadge(null);
+      setWrongPending(null);
       setThinking(false);
       setHintStep(0);
       setHintBestUci(null);
@@ -107,10 +173,22 @@ export const EndgameView: React.FC<EndgameViewProps> = ({
       setHintPenaltyUsed(false);
       setHintLoading(false);
       setOutcome('playing');
-      setMessage(ch.explanation);
       setShowChallengesDrawer(false);
+
+      if (nextMode === 'learn') {
+        setMessage(buildLearnPrompt(ch, 0));
+      } else if (nextMode === 'practice') {
+        setMessage(
+          t(
+            `Uji teknik ${ch.title} tanpa panah panduan!`,
+            `Test the ${ch.title} technique without guide arrows!`
+          )
+        );
+      } else {
+        setMessage(ch.explanation);
+      }
     },
-    [localizedChallenges]
+    [clearPending, localizedChallenges, progress.completedEndgames, buildLearnPrompt, t]
   );
 
   useEffect(() => {
@@ -123,14 +201,11 @@ export const EndgameView: React.FC<EndgameViewProps> = ({
   }, [initialChallengeId, loadChallenge, onConsumeInitialChallenge]);
 
   useEffect(() => {
-    return () => {
-      sessionIdRef.current += 1;
-    };
-  }, []);
+    return () => clearPending();
+  }, [clearPending]);
 
   useEffect(() => {
     let cancelled = false;
-    // Pause Eval Bar search while Stockfish is computing the opponent reply so the worker is never contended!
     if (!settings.showEvalBar || thinking) return;
     evaluateFenAsync(fen, { depth: 10, multiPv: 1, timeMs: 320 }).then((lines) => {
       if (!cancelled && lines[0]) {
@@ -143,11 +218,50 @@ export const EndgameView: React.FC<EndgameViewProps> = ({
     };
   }, [fen, settings.showEvalBar, thinking]);
 
-  // 2-Stage Stockfish Hint:
-  // Click 1 -> Teal highlight on source square (-50 Elo notice) + button turns into "✓ Langkah Terbaik"
-  // Click 2 -> Shows emerald arrow & plays/reveals exact Stockfish best move
+  // Expected guided move squares for Learn arrow & Practice hint
+  const expectedLessonMove = useMemo(() => {
+    if (egMode === 'arena' || outcome !== 'playing' || !lesson) return null;
+    const step = lesson.moves[stepIdx];
+    if (!step) return null;
+    try {
+      const probe = new Chess(fen);
+      const mv = probe.move(step.san);
+      if (mv) return { from: mv.from, to: mv.to, san: mv.san, step };
+    } catch {
+      return null;
+    }
+    return null;
+  }, [egMode, outcome, lesson, stepIdx, fen]);
+
+  // 2-Stage Hint (Practice uses lesson move; Arena uses Stockfish 19)
   const handleHintClick = async () => {
-    if (outcome !== 'playing' || thinking || hintLoading) return;
+    if (outcome !== 'playing' || thinking || hintLoading || egMode === 'learn') return;
+
+    if (egMode === 'practice' && expectedLessonMove) {
+      if (hintStep === 0) {
+        setHintStep(1);
+        setHintPenaltyUsed(true);
+        const stepNote = isEn ? expectedLessonMove.step.noteEn : expectedLessonMove.step.noteId;
+        setMessage(
+          t(
+            `Petunjuk: Fokus pada bidak di ${expectedLessonMove.from}. ${stepNote}`,
+            `Hint: Focus on the piece on ${expectedLessonMove.from}. ${stepNote}`
+          )
+        );
+      } else {
+        setHintStep(2);
+        const stepNote = isEn ? expectedLessonMove.step.noteEn : expectedLessonMove.step.noteId;
+        setMessage(
+          t(
+            `Mainkan ${expectedLessonMove.san}. ${stepNote}`,
+            `Play ${expectedLessonMove.san}. ${stepNote}`
+          )
+        );
+      }
+      return;
+    }
+
+    // Arena Stockfish Hint
     if (hintStep === 1 && hintBestUci) {
       setHintStep(2);
       setMessage(
@@ -182,6 +296,20 @@ export const EndgameView: React.FC<EndgameViewProps> = ({
     }
   };
 
+  const handleUndoWrong = () => {
+    if (!wrongPending) return;
+    gameRef.current = new Chess(wrongPending.prevFen);
+    setFen(wrongPending.prevFen);
+    setLastMove(wrongPending.prevLastMove);
+    setWrongPending(null);
+    setBoardBadge(null);
+    setMessage(
+      egMode === 'learn'
+        ? buildLearnPrompt(selected, stepIdx)
+        : `${t('Coba lagi!', 'Try again!')} ${selected.hint}`
+    );
+  };
+
   const describeDrawReason = (ch: Chess): string => {
     if (ch.isStalemate()) {
       return t(
@@ -202,14 +330,106 @@ export const EndgameView: React.FC<EndgameViewProps> = ({
   };
 
   const handleMove = (from: string, to: string, promotion?: string) => {
-    if (outcome !== 'playing' || thinking) return false;
+    if (outcome !== 'playing' || thinking || wrongPending) return false;
     const ch = gameRef.current;
-    // Extra guard: verify move does not capture king
     const legalCandidate = ch
       .moves({ square: from as import('chess.js').Square, verbose: true })
       .find((m) => m.to === to && m.captured !== 'k');
     if (!legalCandidate) return false;
 
+    // =====================================================================
+    // MODE A & B: GUIDED LEARN & PRACTICE (STEP-BY-STEP TECHNIQUE)
+    // =====================================================================
+    if ((egMode === 'learn' || egMode === 'practice') && lesson) {
+      const prevFen = ch.fen();
+      const prevLast = lastMove;
+      const mv = ch.move({ from, to, promotion: promotion || legalCandidate.promotion });
+      if (!mv) return false;
+
+      const expectedStep = lesson.moves[stepIdx];
+      const cleanPlayed = mv.san.replace(/[+#]/g, '');
+      const cleanExpected = (expectedStep?.san || '').replace(/[+#]/g, '');
+
+      if (cleanPlayed === cleanExpected) {
+        playSoundForMove(ch, mv, settings.soundEnabled);
+        setFen(ch.fen());
+        setMoveHistory((prev) => [...prev, mv.san]);
+        setLastMove({ from: mv.from, to: mv.to });
+        setBoardBadge({ square: mv.to, type: 'correct' });
+        setHintStep(0);
+
+        const nextStep = stepIdx + 1;
+        if (nextStep >= lesson.moves.length) {
+          setOutcome('won');
+          const takeaway = isEn ? lesson.takeawayEn : lesson.takeawayId;
+          setMessage(takeaway);
+          playChessSound('complete', settings.soundEnabled);
+          if (settings.confettiEnabled) {
+            confetti({ particleCount: 55, spread: 65, origin: { y: 0.6 } });
+          }
+          onCompleteEndgame(selected.id, egMode === 'learn' ? 10 : hintPenaltyUsed ? 10 : 20);
+          return true;
+        }
+
+        setStepIdx(nextStep);
+        setMessage(t('Tepat! Lawan merespons...', 'Correct! Opponent is replying...'));
+        const mySession = sessionIdRef.current;
+        timerRef.current = window.setTimeout(() => {
+          if (sessionIdRef.current !== mySession) return;
+          const oppStep = lesson.moves[nextStep];
+          const oppMv = oppStep ? ch.move(oppStep.san) : null;
+          if (!oppMv) return;
+          playSoundForMove(ch, oppMv, settings.soundEnabled);
+          setFen(ch.fen());
+          setMoveHistory((prev) => [...prev, oppMv.san]);
+          setLastMove({ from: oppMv.from, to: oppMv.to });
+          setBoardBadge(null);
+
+          const afterOpp = nextStep + 1;
+          setStepIdx(afterOpp);
+          if (afterOpp >= lesson.moves.length) {
+            setOutcome('won');
+            const takeaway = isEn ? lesson.takeawayEn : lesson.takeawayId;
+            setMessage(takeaway);
+            playChessSound('complete', settings.soundEnabled);
+            onCompleteEndgame(selected.id, egMode === 'learn' ? 10 : 20);
+          } else if (egMode === 'learn') {
+            const oppNote = isEn ? oppStep.noteEn : oppStep.noteId;
+            setMessage(buildLearnPrompt(selected, afterOpp, oppNote));
+          } else {
+            setMessage(
+              t(
+                `Lawan membalas ${oppMv.san}. Lanjutkan teknikmu!`,
+                `Opponent played ${oppMv.san}. Continue the technique!`
+              )
+            );
+          }
+        }, 420);
+        return true;
+      } else {
+        playChessSound('wrong', settings.soundEnabled);
+        setWrongPending({ prevFen, prevLastMove: prevLast });
+        setFen(ch.fen());
+        setLastMove({ from: mv.from, to: mv.to });
+        setBoardBadge({ square: mv.to, type: 'incorrect' });
+        setMessage(
+          egMode === 'learn' && expectedStep
+            ? t(
+                `Ikuti panah panduan — mainkan ${expectedStep.san}.`,
+                `Follow the guide arrow — play ${expectedStep.san}.`
+              )
+            : t(
+                `${mv.san} belum langkah teknik terbaik di sini. Klik Coba lagi!`,
+                `${mv.san} isn’t the key technique move here. Click Try again!`
+              )
+        );
+        return true;
+      }
+    }
+
+    // =====================================================================
+    // MODE C: ARENA (FULL LIVE PLAYOUT VS STOCKFISH 19)
+    // =====================================================================
     const mv = ch.move({ from, to, promotion: promotion || legalCandidate.promotion });
     if (!mv) return false;
 
@@ -219,6 +439,7 @@ export const EndgameView: React.FC<EndgameViewProps> = ({
     setFen(ch.fen());
     setMoveHistory((prev) => [...prev, mv.san]);
     setLastMove({ from: mv.from, to: mv.to });
+    setBoardBadge(null);
     setHintStep(0);
     setHintBestUci(null);
     setHintBestSan(null);
@@ -257,7 +478,7 @@ export const EndgameView: React.FC<EndgameViewProps> = ({
       return true;
     }
 
-    // Calibrated Stockfish 19 opponent scaled via UCI Skill Level to match activeElo!
+    // Calibrated Stockfish 19 opponent scaled via UCI Skill Level to match activeElo
     setThinking(true);
     evaluateEndgameMoveAtElo(ch.fen(), activeElo).then((lines) => {
       if (sessionIdRef.current !== mySession) return;
@@ -274,7 +495,6 @@ export const EndgameView: React.FC<EndgameViewProps> = ({
           reply = null;
         }
       }
-      // Guarantee opponent always replies legally even if engine was briefly busy
       if (!reply) {
         const legalReplies = ch.moves({ verbose: true }).filter((m) => m.captured !== 'k');
         if (legalReplies.length > 0) {
@@ -316,9 +536,19 @@ export const EndgameView: React.FC<EndgameViewProps> = ({
     return true;
   };
 
-  const hintSquare = hintStep >= 1 && hintBestUci ? hintBestUci.slice(0, 2) : null;
+  const hintSquare =
+    egMode === 'practice' && hintStep >= 1 && expectedLessonMove
+      ? expectedLessonMove.from
+      : egMode === 'arena' && hintStep >= 1 && hintBestUci
+      ? hintBestUci.slice(0, 2)
+      : null;
+
   const boardArrows: BoardArrow[] =
-    hintStep === 2 && hintBestUci && hintBestUci.length >= 4
+    egMode === 'learn' && outcome === 'playing' && !wrongPending && expectedLessonMove
+      ? [{ from: expectedLessonMove.from, to: expectedLessonMove.to, color: '#7c3aed' }]
+      : egMode === 'practice' && hintStep >= 2 && expectedLessonMove
+      ? [{ from: expectedLessonMove.from, to: expectedLessonMove.to, color: '#2dd4bf' }]
+      : egMode === 'arena' && hintStep === 2 && hintBestUci && hintBestUci.length >= 4
       ? [{ from: hintBestUci.slice(0, 2), to: hintBestUci.slice(2, 4), color: '#2dd4bf' }]
       : [];
 
@@ -336,20 +566,24 @@ export const EndgameView: React.FC<EndgameViewProps> = ({
         />
       </div>
 
-      {/* Split-Screen Endgame Arena */}
+      {/* Split-Screen Endgame Trainer */}
       <div className="max-w-[1200px] mx-auto px-4 sm:px-6 flex flex-col lg:flex-row items-center lg:items-stretch justify-center gap-5">
         {/* Left: Captured Bar + Eval Bar + Chessboard */}
         <div className="w-full max-w-[660px] flex flex-col gap-1.5">
           <CapturedBar
             fen={fen}
             side={selected.color === 'w' ? 'b' : 'w'}
-            label={`Stockfish 19 (~${activeElo} Elo)`}
+            label={
+              egMode === 'arena'
+                ? `Stockfish 19 (~${activeElo} Elo)`
+                : translateColor(selected.color === 'w' ? 'b' : 'w', lang)
+            }
             pieceStyle={settings.pieceStyle}
           />
           <ChessBoard
             fen={fen}
             orientation={selected.color}
-            interactive={outcome === 'playing' && !thinking}
+            interactive={outcome === 'playing' && !thinking && !wrongPending}
             allowedColor={selected.color}
             theme={settings.boardTheme}
             pieceStyle={settings.pieceStyle}
@@ -357,6 +591,7 @@ export const EndgameView: React.FC<EndgameViewProps> = ({
             lastMove={lastMove}
             hintSquare={hintSquare}
             arrows={boardArrows}
+            badge={boardBadge}
             showEvalBar={settings.showEvalBar}
             evalCp={evalCp}
             evalMate={evalMate}
@@ -370,15 +605,15 @@ export const EndgameView: React.FC<EndgameViewProps> = ({
           />
         </div>
 
-        {/* Right: Clean 1:1 OpenChess Endgame Dark Zinc Panel */}
+        {/* Right: Clean Dark Zinc Endgame Trainer Panel */}
         <div className="w-full lg:w-[420px] shrink-0 rounded-xl border border-zinc-800/70 bg-zinc-900/50 p-4 flex flex-col justify-between gap-3.5 lg:max-h-[690px]">
-          {/* Header with Rating & Collapsible Challenge Picker */}
+          {/* Header + 3-Mode Switcher + Collapsible Challenge Picker */}
           <div className="space-y-2.5">
             <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-zinc-800/70">
               <div className="flex items-center gap-2 min-w-0">
                 <NavChessIcon name="king" className="w-[18px] h-[18px] text-zinc-300 shrink-0" />
                 <h1 className="font-nunito font-extrabold text-base text-white truncate">
-                  Endgame Arena
+                  Endgame Trainer
                 </h1>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
@@ -399,11 +634,55 @@ export const EndgameView: React.FC<EndgameViewProps> = ({
               </div>
             </div>
 
-            {/* Collapsible 16-Challenge Picker */}
+            {/* Clean 3-Mode Switcher (Learn · Practice · Arena) matching Opening & Middlegame */}
+            <div className="grid grid-cols-3 gap-1.5">
+              {(
+                [
+                  {
+                    id: 'learn' as const,
+                    label: t('Belajar', 'Learn'),
+                    icon: BookOpen,
+                    activeCls: 'bg-violet-600/25 border-violet-500/80 text-white',
+                  },
+                  {
+                    id: 'practice' as const,
+                    label: t('Latihan', 'Practice'),
+                    icon: Target,
+                    activeCls: 'bg-emerald-600/20 border-emerald-500/70 text-white',
+                  },
+                  {
+                    id: 'arena' as const,
+                    label: 'Arena',
+                    icon: Swords,
+                    activeCls: 'bg-amber-500/20 border-amber-500/70 text-white',
+                  },
+                ] as const
+              ).map((m) => {
+                const Icon = m.icon;
+                const active = egMode === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => loadChallenge(selectedIdx, m.id)}
+                    className={`h-9 rounded-lg border font-nunito font-bold text-xs flex items-center justify-center gap-1.5 transition ${
+                      active
+                        ? m.activeCls
+                        : 'bg-[#16161a] border-zinc-800 text-zinc-400 hover:text-zinc-200 hover:border-zinc-700'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5" />
+                    {m.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Collapsible 32-Challenge Picker */}
             {showChallengesDrawer && (
-              <div className="max-h-56 overflow-y-auto space-y-1 p-2 rounded-xl bg-[#0e0e11] border border-zinc-800">
+              <div className="max-h-52 overflow-y-auto space-y-1 p-2 rounded-xl bg-[#0e0e11] border border-zinc-800">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 px-1 mb-1">
-                  {t('Pilih Tantangan', 'Choose Challenge')} ({progress.completedEndgames.length}/
+                  {t('Pilih Modul Endgame', 'Choose Endgame Module')} ({progress.completedEndgames.length}/
                   {ENDGAME_CHALLENGES.length} {t('selesai', 'completed')})
                 </p>
                 {localizedChallenges.map((eg, idx) => {
@@ -440,7 +719,7 @@ export const EndgameView: React.FC<EndgameViewProps> = ({
             )}
           </div>
 
-          {/* Crowned Pawn + White Coach Bubble */}
+          {/* OpenChess Rook + White Coach Bubble */}
           <div className="flex items-start gap-2.5">
             <OpenChessLogo className="w-7 h-7 shrink-0 mt-1" />
             <div className="relative flex-1">
@@ -458,12 +737,24 @@ export const EndgameView: React.FC<EndgameViewProps> = ({
                 }`}
               >
                 <div className="flex items-center justify-between gap-2 mb-1">
-                  <span className="font-nunito font-black text-xs uppercase tracking-wider text-violet-700">
+                  <span className="font-nunito font-black text-[11px] uppercase tracking-wider text-violet-700">
                     {activeElo} Elo ·{' '}
                     {selected.goal === 'win' ? t('Menangkan', 'Win') : t('Tahan Seri', 'Draw')}
                   </span>
-                  <span className="text-[11px] font-semibold text-zinc-500">
-                    {translateEndgameCategory(selected.category, lang)}
+                  <span
+                    className={`px-1.5 py-0.5 rounded font-mono text-[10px] font-bold uppercase ${
+                      egMode === 'learn'
+                        ? 'bg-violet-100 text-violet-800'
+                        : egMode === 'practice'
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : 'bg-zinc-900 text-white'
+                    }`}
+                  >
+                    {egMode === 'learn'
+                      ? t('Belajar', 'Learn')
+                      : egMode === 'practice'
+                      ? t('Latihan', 'Practice')
+                      : 'Arena'}
                   </span>
                 </div>
                 <p className="font-nunito font-extrabold text-[15px] text-zinc-950 mb-1">
@@ -472,21 +763,81 @@ export const EndgameView: React.FC<EndgameViewProps> = ({
                 <p className="text-[13.5px] font-medium text-zinc-700">
                   {thinking ? t('Stockfish 19 sedang membalas...', 'Stockfish 19 is thinking...') : message}
                 </p>
-                {outcome === 'won' && (
+
+                {egMode === 'learn' && outcome === 'playing' && !wrongPending && expectedLessonMove && (
+                  <p className="mt-2 font-nunito font-extrabold text-sm text-zinc-950">
+                    {t('Mainkan', 'Play')}{' '}
+                    <span className="font-mono px-1.5 py-0.5 rounded bg-violet-100 text-violet-800">
+                      {expectedLessonMove.san}
+                    </span>
+                  </p>
+                )}
+
+                {wrongPending && (
                   <button
                     type="button"
-                    onClick={() => loadChallenge((selectedIdx + 1) % ENDGAME_CHALLENGES.length)}
-                    className="mt-3 w-full py-2 rounded-lg bg-violet-600 hover:bg-violet-700 text-white font-nunito font-bold text-xs"
+                    onClick={handleUndoWrong}
+                    className="mt-3 px-4 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white font-nunito font-bold text-xs inline-flex items-center gap-1.5"
                   >
-                    {t('Tantangan Berikutnya →', 'Next Challenge →')}
+                    <Undo2 className="w-3.5 h-3.5" /> {t('Coba lagi', 'Try again')}
                   </button>
+                )}
+
+                {outcome === 'won' && (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {egMode === 'learn' ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => loadChallenge(selectedIdx, 'practice')}
+                          className="flex-1 py-2 px-3 rounded-lg bg-[#81b64c] hover:bg-[#73a443] text-zinc-950 font-nunito font-extrabold text-xs inline-flex items-center justify-center gap-1.5"
+                        >
+                          <Target className="w-3.5 h-3.5" />
+                          {t('Uji di Latihan', 'Test in Practice')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => loadChallenge(selectedIdx, 'arena')}
+                          className="py-2 px-3 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white font-nunito font-bold text-xs inline-flex items-center gap-1"
+                        >
+                          <Swords className="w-3.5 h-3.5" /> Arena
+                        </button>
+                      </>
+                    ) : egMode === 'practice' ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => loadChallenge(selectedIdx, 'arena')}
+                          className="flex-1 py-2 px-3 rounded-lg bg-[#81b64c] hover:bg-[#73a443] text-zinc-950 font-nunito font-extrabold text-xs inline-flex items-center justify-center gap-1.5"
+                        >
+                          <Swords className="w-3.5 h-3.5" />
+                          {t('Buktikan di Arena', 'Prove in Arena')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => loadChallenge((selectedIdx + 1) % ENDGAME_CHALLENGES.length)}
+                          className="py-2 px-3 rounded-lg bg-violet-600 hover:bg-violet-700 text-white font-nunito font-bold text-xs"
+                        >
+                          {t('Berikutnya →', 'Next →')}
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => loadChallenge((selectedIdx + 1) % ENDGAME_CHALLENGES.length)}
+                        className="w-full py-2 rounded-lg bg-violet-600 hover:bg-violet-700 text-white font-nunito font-bold text-xs"
+                      >
+                        {t('Modul Berikutnya →', 'Next Module →')}
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
             </div>
           </div>
 
           {/* Move List (Clean Move History Well) */}
-          <div className="flex-1 min-h-[140px] flex flex-col">
+          <div className="flex-1 min-h-[120px] flex flex-col">
             <div className="flex items-center justify-between mb-1.5 px-0.5">
               <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
                 {t('Riwayat Langkah', 'Move History')} ({moveHistory.length} ply)
@@ -518,7 +869,7 @@ export const EndgameView: React.FC<EndgameViewProps> = ({
             </div>
           </div>
 
-          {/* Bottom 44px Toolbar: [Gear] [Hint / ✓ Best Move] [Reset] ... [< | >] */}
+          {/* Bottom 44px Toolbar */}
           <div className="flex items-center justify-between gap-2 pt-1">
             <div className="flex items-center gap-1.5">
               <button
@@ -530,32 +881,38 @@ export const EndgameView: React.FC<EndgameViewProps> = ({
               >
                 <Settings className="w-4.5 h-4.5" />
               </button>
+              {egMode !== 'learn' && (
+                <button
+                  type="button"
+                  onClick={handleHintClick}
+                  disabled={outcome !== 'playing' || thinking || hintLoading}
+                  className={`h-11 px-3 rounded-xl font-nunito font-bold text-xs flex items-center gap-1.5 disabled:opacity-40 transition ${
+                    hintStep === 1
+                      ? 'bg-teal-600 hover:bg-teal-500 text-white border border-teal-400/50'
+                      : 'cr-soft-btn'
+                  }`}
+                  title={
+                    egMode === 'arena'
+                      ? t('Gunakan Stockfish 19 untuk petunjuk bidak', 'Use Stockfish 19 for a piece hint')
+                      : t('Tampilkan petunjuk langkah', 'Show move hint')
+                  }
+                >
+                  {hintStep === 1 ? (
+                    <>
+                      <Check className="w-4 h-4" />
+                      {t('Langkah Terbaik', 'Best Move')}
+                    </>
+                  ) : (
+                    <>
+                      <Lightbulb className="w-4 h-4 text-zinc-400" />
+                      {hintLoading ? t('Hitung...', 'Thinking...') : t('Petunjuk', 'Hint')}
+                    </>
+                  )}
+                </button>
+              )}
               <button
                 type="button"
-                onClick={handleHintClick}
-                disabled={outcome !== 'playing' || thinking || hintLoading}
-                className={`h-11 px-3 rounded-xl font-nunito font-bold text-xs flex items-center gap-1.5 disabled:opacity-40 transition ${
-                  hintStep === 1
-                    ? 'bg-teal-600 hover:bg-teal-500 text-white border border-teal-400/50'
-                    : 'cr-soft-btn'
-                }`}
-                title={t('Gunakan Stockfish 19 untuk petunjuk bidak', 'Use Stockfish 19 for a piece hint')}
-              >
-                {hintStep === 1 ? (
-                  <>
-                    <Check className="w-4 h-4" />
-                    {t('Langkah Terbaik', 'Best Move')}
-                  </>
-                ) : (
-                  <>
-                    <Lightbulb className="w-4 h-4 text-zinc-400" />
-                    {hintLoading ? t('Hitung...', 'Thinking...') : t('Petunjuk', 'Hint')}
-                  </>
-                )}
-              </button>
-              <button
-                type="button"
-                onClick={() => loadChallenge(selectedIdx)}
+                onClick={() => loadChallenge(selectedIdx, egMode)}
                 className="cr-soft-btn h-11 px-3 rounded-xl font-nunito font-bold text-xs flex items-center gap-1.5"
                 title={t('Ulangi posisi', 'Reset position')}
               >
@@ -573,7 +930,7 @@ export const EndgameView: React.FC<EndgameViewProps> = ({
                   )
                 }
                 className="w-10 h-11 flex items-center justify-center hover:bg-[#26262b]"
-                aria-label={t('Tantangan sebelumnya', 'Previous challenge')}
+                aria-label={t('Modul sebelumnya', 'Previous module')}
               >
                 <ChevronLeft className="w-4.5 h-4.5" />
               </button>
@@ -581,7 +938,7 @@ export const EndgameView: React.FC<EndgameViewProps> = ({
                 type="button"
                 onClick={() => loadChallenge((selectedIdx + 1) % ENDGAME_CHALLENGES.length)}
                 className="w-10 h-11 flex items-center justify-center hover:bg-[#26262b]"
-                aria-label={t('Tantangan berikutnya', 'Next challenge')}
+                aria-label={t('Modul berikutnya', 'Next module')}
               >
                 <ChevronRight className="w-4.5 h-4.5" />
               </button>

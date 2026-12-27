@@ -4,6 +4,7 @@ import confetti from 'canvas-confetti';
 import {
   ArrowLeft,
   ArrowRight,
+  BookOpen,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -11,6 +12,7 @@ import {
   RotateCcw,
   Settings,
   Swords,
+  Target,
   Undo2,
 } from 'lucide-react';
 import type {
@@ -21,6 +23,7 @@ import type {
   UserProgress,
 } from '../types/chess';
 import { MIDDLEGAME_CHALLENGES } from '../data/middlegames';
+import { MIDDLEGAME_LESSONS } from '../data/middlegameLessons';
 import { ENDGAME_CHALLENGES } from '../data/endgames';
 import { localizeEndgame, localizeMiddlegame } from '../lib/contentI18n';
 import { ChessBoard, MiniBoard, type BoardArrow, type BoardBadge } from './ChessBoard';
@@ -105,6 +108,7 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
   // Interactive Middlegame Trainer state
   const activeChallenge =
     activeMgIdx !== null ? localizedMiddlegames[activeMgIdx] ?? null : null;
+  const activeLesson = activeChallenge ? MIDDLEGAME_LESSONS[activeChallenge.id] ?? null : null;
 
   const [fen, setFen] = useState(() => new Chess().fen());
   const [stepIdx, setStepIdx] = useState(0);
@@ -117,12 +121,14 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
   } | null>(null);
   const [hintLevel, setHintLevel] = useState<0 | 1 | 2>(0);
   const [solved, setSolved] = useState(false);
-  const [sparringMode, setSparringMode] = useState(false);
+  const [mgMode, setMgMode] = useState<'learn' | 'practice' | 'arena'>('learn');
   const [sparringThinking, setSparringThinking] = useState(false);
   const [message, setMessage] = useState('');
   const [evalCp, setEvalCp] = useState(0);
   const [evalMate, setEvalMate] = useState<number | undefined>(undefined);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
+
+  const sparringMode = mgMode === 'arena';
 
   const gameRef = useRef<Chess>(new Chess());
   const sessionIdRef = useRef<number>(1);
@@ -140,10 +146,29 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
     return () => clearPending();
   }, []);
 
+  const buildLearnPrompt = useCallback(
+    (ch: MiddlegameChallenge, ply: number, prevOppNote?: string) => {
+      const lesson = MIDDLEGAME_LESSONS[ch.id];
+      const notes = lesson ? (isEn ? lesson.moveNotesEn : lesson.moveNotesId) : [];
+      const intro = lesson ? (isEn ? lesson.introEn : lesson.introId) : '';
+      const stepNote = notes[ply] ?? ch.hint;
+      const parts: string[] = [];
+      if (ply === 0 && intro) parts.push(intro);
+      if (prevOppNote) parts.push(prevOppNote);
+      if (stepNote && !parts.includes(stepNote)) parts.push(stepNote);
+      return parts.join(' ');
+    },
+    [isEn]
+  );
+
   const openMiddlegameDrill = useCallback(
-    (idx: number) => {
+    (idx: number, forcedMode?: 'learn' | 'practice' | 'arena') => {
       clearPending();
       const ch = localizedMiddlegames[idx] ?? localizedMiddlegames[0];
+      const alreadyDone = (progress.completedMiddlegames ?? []).includes(ch.id);
+      const nextMode: 'learn' | 'practice' | 'arena' =
+        forcedMode ?? (alreadyDone ? 'practice' : 'learn');
+
       gameRef.current = new Chess(ch.fen);
       setActiveMgIdx(idx);
       setFen(ch.fen);
@@ -154,17 +179,29 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
       setWrongPending(null);
       setHintLevel(0);
       setSolved(false);
-      setSparringMode(false);
+      setMgMode(nextMode);
       setSparringThinking(false);
-      setMessage(
-        t(
-          `Giliran ${translateColor(ch.color, lang)}. Temukan langkah kunci terbaik untuk ${ch.title}.`,
-          `${translateColor(ch.color, lang)} to move. Find the best key move for ${ch.title}.`
-        )
-      );
+
+      if (nextMode === 'learn') {
+        setMessage(buildLearnPrompt(ch, 0));
+      } else if (nextMode === 'practice') {
+        setMessage(
+          t(
+            `Giliran ${translateColor(ch.color, lang)}. Temukan langkah kunci terbaik tanpa panah panduan!`,
+            `${translateColor(ch.color, lang)} to move. Find the best key move without guide arrows!`
+          )
+        );
+      } else {
+        setMessage(
+          t(
+            `Mode Arena aktif! Mainkan posisi ini melawan Stockfish 19 (~${ch.rating} Elo).`,
+            `Arena mode active! Play this position out against Stockfish 19 (~${ch.rating} Elo).`
+          )
+        );
+      }
       window.scrollTo({ top: 0, behavior: 'smooth' });
     },
-    [lang, t, localizedMiddlegames]
+    [lang, t, localizedMiddlegames, progress.completedMiddlegames, buildLearnPrompt]
   );
 
   // Eval bar for active Middlegame Trainer (paused while sparringThinking so worker isn't contended)
@@ -204,7 +241,11 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
     setLastMove(wrongPending.prevLastMove);
     setWrongPending(null);
     setBoardBadge(null);
-    setMessage(`${t('Coba lagi!', 'Try again!')} ${activeChallenge.hint}`);
+    setMessage(
+      mgMode === 'learn'
+        ? buildLearnPrompt(activeChallenge, stepIdx)
+        : `${t('Coba lagi!', 'Try again!')} ${activeChallenge.hint}`
+    );
   };
 
   const handleBoardMove = (from: string, to: string, promotion?: string) => {
@@ -318,7 +359,7 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
       const nextStep = stepIdx + 1;
       if (nextStep >= activeChallenge.solutionSans.length) {
         setSolved(true);
-        const delta = hintLevel > 0 ? 10 : 25;
+        const delta = mgMode === 'learn' ? 15 : hintLevel > 0 ? 10 : 25;
         onCompleteMiddlegame(activeChallenge.id, delta);
         playChessSound('complete', settings.soundEnabled);
         if (settings.confettiEnabled) {
@@ -349,9 +390,14 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
         setStepIdx(afterOpp);
         if (afterOpp >= activeChallenge.solutionSans.length) {
           setSolved(true);
-          onCompleteMiddlegame(activeChallenge.id, 25);
+          onCompleteMiddlegame(activeChallenge.id, mgMode === 'learn' ? 15 : 25);
           playChessSound('complete', settings.soundEnabled);
           setMessage(activeChallenge.explanation);
+        } else if (mgMode === 'learn') {
+          const oppNote = activeLesson
+            ? (isEn ? activeLesson.moveNotesEn : activeLesson.moveNotesId)[nextStep]
+            : undefined;
+          setMessage(buildLearnPrompt(activeChallenge, afterOpp, oppNote));
         } else {
           setMessage(
             t(
@@ -369,10 +415,15 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
       setLastMove({ from: mv.from, to: mv.to });
       setBoardBadge({ square: mv.to, type: 'incorrect' });
       setMessage(
-        t(
-          `${mv.san} belum langkah terbaik di posisi ini. Klik Coba lagi!`,
-          `${mv.san} is not the best move in this position. Click Try again!`
-        )
+        mgMode === 'learn' && expectedSan
+          ? t(
+              `Ikuti panah panduan — mainkan ${expectedSan}.`,
+              `Follow the guide arrow — play ${expectedSan}.`
+            )
+          : t(
+              `${mv.san} belum langkah terbaik di posisi ini. Klik Coba lagi!`,
+              `${mv.san} is not the best move in this position. Click Try again!`
+            )
       );
       return true;
     }
@@ -401,11 +452,17 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
   // SUB-VIEW 2: INTERACTIVE MIDDLEGAME TRAINER (SPLIT-SCREEN)
   // =========================================================================
   if (activeChallenge && activeMgIdx !== null) {
-    const hintSquare = hintLevel >= 1 && expectedHintSquares ? expectedHintSquares.from : null;
-    const boardArrows: BoardArrow[] =
-      hintLevel >= 2 && expectedHintSquares
-        ? [{ from: expectedHintSquares.from, to: expectedHintSquares.to, color: '#2dd4bf' }]
-        : [];
+    const showLearnArrow =
+      mgMode === 'learn' && !solved && !wrongPending && Boolean(expectedHintSquares);
+    const hintSquare =
+      mgMode === 'practice' && hintLevel >= 1 && expectedHintSquares
+        ? expectedHintSquares.from
+        : null;
+    const boardArrows: BoardArrow[] = showLearnArrow && expectedHintSquares
+      ? [{ from: expectedHintSquares.from, to: expectedHintSquares.to, color: '#7c3aed' }]
+      : mgMode === 'practice' && hintLevel >= 2 && expectedHintSquares
+      ? [{ from: expectedHintSquares.from, to: expectedHintSquares.to, color: '#2dd4bf' }]
+      : [];
 
     const pct = Math.round((mgDoneCount / MIDDLEGAME_CHALLENGES.length) * 100);
 
@@ -456,25 +513,71 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
 
           {/* Right: Clean Dark Trainer Panel */}
           <div className="w-full lg:w-[420px] shrink-0 rounded-xl border border-zinc-800/70 bg-zinc-900/50 p-4 flex flex-col justify-between gap-3.5 lg:max-h-[690px]">
-            {/* Header */}
-            <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-zinc-800/70">
-              <button
-                type="button"
-                onClick={() => {
-                  clearPending();
-                  setActiveMgIdx(null);
-                }}
-                className="cr-soft-btn h-8 px-3 rounded-lg font-nunito font-bold text-xs flex items-center gap-1.5"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" /> {t('Jalur Belajar', 'Learning Path')}
-              </button>
-              <div className="flex items-center gap-1.5 text-xs font-mono">
-                <span className="px-2 py-0.5 rounded-md bg-[#1c1c20] border border-zinc-800 text-zinc-200 font-bold">
-                  {progress.middlegameRating ?? 800} Elo
-                </span>
-                <span className="text-zinc-500">
-                  #{activeMgIdx + 1}/{MIDDLEGAME_CHALLENGES.length}
-                </span>
+            {/* Header + 3-Mode Switcher (Learn · Practice · Arena) */}
+            <div className="space-y-2.5 pb-2.5 border-b border-zinc-800/70">
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearPending();
+                    setActiveMgIdx(null);
+                  }}
+                  className="cr-soft-btn h-8 px-3 rounded-lg font-nunito font-bold text-xs flex items-center gap-1.5"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" /> {t('Jalur Belajar', 'Learning Path')}
+                </button>
+                <div className="flex items-center gap-1.5 text-xs font-mono">
+                  <span className="px-2 py-0.5 rounded-md bg-[#1c1c20] border border-zinc-800 text-zinc-200 font-bold">
+                    {progress.middlegameRating ?? 800} Elo
+                  </span>
+                  <span className="text-zinc-500">
+                    #{activeMgIdx + 1}/{MIDDLEGAME_CHALLENGES.length}
+                  </span>
+                </div>
+              </div>
+
+              {/* Clean 3-Mode Dock matching Opening Trainer */}
+              <div className="grid grid-cols-3 gap-1.5">
+                {(
+                  [
+                    {
+                      id: 'learn' as const,
+                      label: t('Belajar', 'Learn'),
+                      icon: BookOpen,
+                      activeCls: 'bg-violet-600/25 border-violet-500/80 text-white',
+                    },
+                    {
+                      id: 'practice' as const,
+                      label: t('Latihan', 'Practice'),
+                      icon: Target,
+                      activeCls: 'bg-emerald-600/20 border-emerald-500/70 text-white',
+                    },
+                    {
+                      id: 'arena' as const,
+                      label: 'Arena',
+                      icon: Swords,
+                      activeCls: 'bg-amber-500/20 border-amber-500/70 text-white',
+                    },
+                  ] as const
+                ).map((m) => {
+                  const Icon = m.icon;
+                  const active = mgMode === m.id;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => openMiddlegameDrill(activeMgIdx, m.id)}
+                      className={`h-9 rounded-lg border font-nunito font-bold text-xs flex items-center justify-center gap-1.5 transition ${
+                        active
+                          ? m.activeCls
+                          : 'bg-[#16161a] border-zinc-800 text-zinc-400 hover:text-zinc-200 hover:border-zinc-700'
+                      }`}
+                    >
+                      <Icon className="w-3.5 h-3.5" />
+                      {m.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
@@ -499,11 +602,21 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
                     <span className="font-nunito font-black text-[11px] uppercase tracking-wider text-violet-700">
                       {translateMiddlegameCategory(activeChallenge.category, lang)} · {activeChallenge.rating} Elo
                     </span>
-                    {sparringMode && (
-                      <span className="px-1.5 py-0.5 rounded bg-zinc-900 text-white font-mono text-[10px] font-bold">
-                        SPARRING
-                      </span>
-                    )}
+                    <span
+                      className={`px-1.5 py-0.5 rounded font-mono text-[10px] font-bold uppercase ${
+                        mgMode === 'learn'
+                          ? 'bg-violet-100 text-violet-800'
+                          : mgMode === 'practice'
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : 'bg-zinc-900 text-white'
+                      }`}
+                    >
+                      {mgMode === 'learn'
+                        ? t('Belajar', 'Learn')
+                        : mgMode === 'practice'
+                        ? t('Latihan', 'Practice')
+                        : 'Arena'}
+                    </span>
                   </div>
                   <p className="font-nunito font-extrabold text-[15px] text-zinc-950 mb-1">
                     {activeChallenge.title}
@@ -511,6 +624,15 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
                   <p className="text-[13.5px] font-medium text-zinc-700">
                     {sparringThinking ? t('Stockfish 19 sedang membalas...', 'Stockfish 19 is thinking...') : message}
                   </p>
+
+                  {mgMode === 'learn' && !solved && !wrongPending && expectedHintSquares && (
+                    <p className="mt-2 font-nunito font-extrabold text-sm text-zinc-950">
+                      {t('Mainkan', 'Play')}{' '}
+                      <span className="font-mono px-1.5 py-0.5 rounded bg-violet-100 text-violet-800">
+                        {expectedHintSquares.san}
+                      </span>
+                    </p>
+                  )}
 
                   {wrongPending && (
                     <button
@@ -523,33 +645,57 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
                   )}
 
                   {solved && !sparringMode && (
-                    <div className="mt-3 flex gap-2">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          openMiddlegameDrill((activeMgIdx + 1) % MIDDLEGAME_CHALLENGES.length)
-                        }
-                        className="flex-1 py-2 px-3 rounded-lg bg-violet-600 hover:bg-violet-700 text-white font-nunito font-bold text-xs"
-                      >
-                        {t('Berikutnya →', 'Next →')}
-                      </button>
-                      {!gameRef.current.isGameOver() && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSparringMode(true);
-                            setBoardBadge(null);
-                            setMessage(
-                              t(
-                                `Mode Sparring aktif! Lanjutkan posisi ini melawan Stockfish 19 (~${activeChallenge.rating} Elo).`,
-                                `Sparring mode active! Continue this position against Stockfish 19 (~${activeChallenge.rating} Elo).`
-                              )
-                            );
-                          }}
-                          className="py-2 px-3 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white font-nunito font-bold text-xs inline-flex items-center gap-1"
-                        >
-                          <Swords className="w-3.5 h-3.5" /> Sparring
-                        </button>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {mgMode === 'learn' ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => openMiddlegameDrill(activeMgIdx, 'practice')}
+                            className="flex-1 py-2 px-3 rounded-lg bg-[#81b64c] hover:bg-[#73a443] text-zinc-950 font-nunito font-extrabold text-xs inline-flex items-center justify-center gap-1.5"
+                          >
+                            <Target className="w-3.5 h-3.5" />
+                            {t('Uji di Latihan', 'Test in Practice')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              openMiddlegameDrill((activeMgIdx + 1) % MIDDLEGAME_CHALLENGES.length, 'learn')
+                            }
+                            className="py-2 px-3 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white font-nunito font-bold text-xs"
+                          >
+                            {t('Berikutnya →', 'Next →')}
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              openMiddlegameDrill((activeMgIdx + 1) % MIDDLEGAME_CHALLENGES.length)
+                            }
+                            className="flex-1 py-2 px-3 rounded-lg bg-violet-600 hover:bg-violet-700 text-white font-nunito font-bold text-xs"
+                          >
+                            {t('Berikutnya →', 'Next →')}
+                          </button>
+                          {!gameRef.current.isGameOver() && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setMgMode('arena');
+                                setBoardBadge(null);
+                                setMessage(
+                                  t(
+                                    `Mode Arena aktif! Lanjutkan posisi ini melawan Stockfish 19 (~${activeChallenge.rating} Elo).`,
+                                    `Arena mode active! Continue this position against Stockfish 19 (~${activeChallenge.rating} Elo).`
+                                  )
+                                );
+                              }}
+                              className="py-2 px-3 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white font-nunito font-bold text-xs inline-flex items-center gap-1"
+                            >
+                              <Swords className="w-3.5 h-3.5" /> Arena
+                            </button>
+                          )}
+                        </>
                       )}
                     </div>
                   )}
@@ -592,7 +738,7 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
                 >
                   <Settings className="w-4.5 h-4.5" />
                 </button>
-                {!sparringMode && !solved ? (
+                {mgMode === 'practice' && !solved ? (
                   <button
                     type="button"
                     onClick={() => {
@@ -605,26 +751,10 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
                     <Lightbulb className="w-4 h-4 text-zinc-400" />
                     {hintLevel === 0 ? t('Petunjuk', 'Hint') : t('Panah', 'Arrow')}
                   </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!sparringMode) {
-                        setSparringMode(true);
-                        setBoardBadge(null);
-                      } else {
-                        openMiddlegameDrill(activeMgIdx);
-                      }
-                    }}
-                    className="cr-soft-btn h-11 px-3 rounded-xl font-nunito font-bold text-xs flex items-center gap-1.5"
-                  >
-                    <Swords className="w-4 h-4 text-zinc-400" />
-                    {sparringMode ? t('Keluar Sparring', 'Exit Sparring') : 'Sparring'}
-                  </button>
-                )}
+                ) : null}
                 <button
                   type="button"
-                  onClick={() => openMiddlegameDrill(activeMgIdx)}
+                  onClick={() => openMiddlegameDrill(activeMgIdx, mgMode)}
                   className="cr-soft-btn h-11 px-3 rounded-xl font-nunito font-bold text-xs flex items-center gap-1.5"
                 >
                   <RotateCcw className="w-4 h-4" />
