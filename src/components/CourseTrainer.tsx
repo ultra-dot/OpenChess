@@ -100,7 +100,7 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
   const [depth, setDepth] = useState<DepthLevel>(savedDepth ?? 'full');
   const [showDepthModal, setShowDepthModal] = useState<boolean>(!savedDepth && course.lines.length >= 3);
   const [mode, setMode] = useState<TrainingMode>('learn');
-  const [showModeDock, setShowModeDock] = useState<boolean>(false);
+  const [showModeDock, setShowModeDock] = useState<boolean>(true);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [showLineDropdown, setShowLineDropdown] = useState(false);
 
