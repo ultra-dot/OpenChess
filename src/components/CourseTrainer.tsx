@@ -47,6 +47,30 @@ import {
   extractSanFromUci,
   type SuggestedMoveCoach,
 } from '../lib/middlegameCoach';
+import { loadSessionJson, saveSessionJson } from '../lib/sessionState';
+
+interface CourseTrainerSession {
+  mode: TrainingMode;
+  lineIndex: number;
+  ply: number;
+  fen: string;
+  lastMove: { from: string; to: string } | null;
+  lineComplete: boolean;
+  mistakesInLine: number;
+  hintsInLine: number;
+  puzzleIdx: number;
+  puzzleStep: number;
+  arenaMoves: string[];
+  arenaLastOpponentInfo: string | null;
+  arenaResult: { evalCp: number; delta: number; summary: string } | null;
+  playoutActive: boolean;
+  playoutCoachOn: boolean;
+  playoutShowArrow: boolean;
+  playoutElo: number;
+  playoutGameOver: string | null;
+  playoutHistory: Array<{ fen: string; lastMove: { from: string; to: string } | null }>;
+  feedback: { type: 'neutral' | 'correct' | 'wrong' | 'complete'; text: string };
+}
 
 interface CourseTrainerProps {
   course: Course;
@@ -232,6 +256,7 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
 
   const opponentTimerRef = useRef<number | null>(null);
   const arenaSessionRef = useRef<number>(1);
+  const sessionRestoredCourseRef = useRef<string | null>(null);
 
   const clearPendingTimer = () => {
     arenaSessionRef.current += 1;
@@ -571,12 +596,6 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
     [activeLines, duePracticeLines, learnedInCourse, lineIndex, startArenaGame, startLine, startPuzzle]
   );
 
-  useEffect(() => {
-    startLine(0, 'learn');
-    return () => clearPendingTimer();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [course.id]);
-
   const fireCelebration = () => {
     playChessSound('complete', settings.soundEnabled);
     if (settings.confettiEnabled) {
@@ -867,6 +886,149 @@ export const CourseTrainer: React.FC<CourseTrainerProps> = ({
     t,
     triggerPlayoutEngineReply,
     requestPlayoutCoachSuggestion,
+  ]);
+
+  // Restore saved session on mount / M4->M5 navigation (survives accidental Back/Forward & refresh)
+  useEffect(() => {
+    const key = `openchess_session_course:${course.id}`;
+    const saved = loadSessionJson<CourseTrainerSession>(key);
+    let restored = false;
+
+    if (saved && saved.fen && saved.mode !== 'timetrial' && saved.mode !== 'drill') {
+      try {
+        const ch = new Chess(saved.fen);
+        const safeLineIdx = Math.max(0, Math.min(saved.lineIndex ?? 0, activeLines.length - 1));
+        const hasMeaningfulProgress =
+          saved.ply > 0 ||
+          safeLineIdx > 0 ||
+          saved.playoutActive ||
+          saved.lineComplete ||
+          saved.mode !== 'learn';
+
+        if (hasMeaningfulProgress) {
+          clearPendingTimer();
+          setShowDepthModal(false);
+          setMode(saved.mode);
+          setLineIndex(safeLineIdx);
+          setPly(saved.ply);
+          setFen(saved.fen);
+          setLastMove(saved.lastMove ?? null);
+          setLineComplete(Boolean(saved.lineComplete));
+          setMistakesInLine(saved.mistakesInLine ?? 0);
+          setHintsInLine(saved.hintsInLine ?? 0);
+          setPuzzleIdx(saved.puzzleIdx ?? 0);
+          setPuzzleStep(saved.puzzleStep ?? 0);
+          setArenaMoves(Array.isArray(saved.arenaMoves) ? saved.arenaMoves : []);
+          setArenaLastOpponentInfo(saved.arenaLastOpponentInfo ?? null);
+          setArenaResult(saved.arenaResult ?? null);
+          setPlayoutActive(Boolean(saved.playoutActive));
+          setPlayoutCoachOn(saved.playoutCoachOn ?? true);
+          playoutCoachOnRef.current = saved.playoutCoachOn ?? true;
+          setPlayoutShowArrow(saved.playoutShowArrow ?? true);
+          setPlayoutElo(saved.playoutElo ?? 900);
+          setPlayoutGameOver(saved.playoutGameOver ?? null);
+          setPlayoutHistory(Array.isArray(saved.playoutHistory) ? saved.playoutHistory : []);
+          setPlayoutMistakePending(null);
+          setBoardBadge(null);
+          setWrongPending(null);
+          setFeedback(
+            saved.feedback ?? {
+              type: 'neutral',
+              text: t('Sesi latihan dipulihkan.', 'Training session restored.'),
+            }
+          );
+
+          if (saved.playoutActive && !saved.playoutGameOver && !ch.isGameOver()) {
+            if (ch.turn() !== course.color) {
+              triggerPlayoutEngineReply(saved.fen, saved.playoutElo ?? 900);
+            } else if (saved.playoutCoachOn ?? true) {
+              requestPlayoutCoachSuggestion(saved.fen);
+            }
+          } else if (
+            !saved.playoutActive &&
+            !saved.lineComplete &&
+            (saved.mode === 'learn' || saved.mode === 'practice') &&
+            ch.turn() !== course.color
+          ) {
+            const line = activeLines[safeLineIdx];
+            const pendingOpp = line?.moves[saved.ply];
+            if (pendingOpp) {
+              opponentTimerRef.current = window.setTimeout(() => {
+                const mv = ch.move(pendingOpp.san);
+                if (mv) {
+                  playChessSound(mv.captured ? 'capture' : 'move', settings.soundEnabled);
+                  setFen(ch.fen());
+                  setPly(saved.ply + 1);
+                  setLastMove({ from: mv.from, to: mv.to });
+                }
+              }, 300);
+            }
+          }
+          restored = true;
+        }
+      } catch {
+        restored = false;
+      }
+    }
+
+    if (!restored) {
+      startLine(0, 'learn');
+    }
+    sessionRestoredCourseRef.current = course.id;
+    return () => clearPendingTimer();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [course.id]);
+
+  // Auto-save active session on every stable state update so accidental M4 -> M5 never loses board state
+  useEffect(() => {
+    if (sessionRestoredCourseRef.current !== course.id) return;
+    if (mode === 'timetrial' || mode === 'drill') return;
+    if (wrongPending || playoutMistakePending || playoutEvaluating) return;
+    const payload: CourseTrainerSession = {
+      mode,
+      lineIndex,
+      ply,
+      fen,
+      lastMove,
+      lineComplete,
+      mistakesInLine,
+      hintsInLine,
+      puzzleIdx,
+      puzzleStep,
+      arenaMoves,
+      arenaLastOpponentInfo,
+      arenaResult,
+      playoutActive,
+      playoutCoachOn,
+      playoutShowArrow,
+      playoutElo,
+      playoutGameOver,
+      playoutHistory: playoutHistory.slice(-40),
+      feedback,
+    };
+    saveSessionJson(`openchess_session_course:${course.id}`, payload);
+  }, [
+    course.id,
+    mode,
+    lineIndex,
+    ply,
+    fen,
+    lastMove,
+    lineComplete,
+    mistakesInLine,
+    hintsInLine,
+    puzzleIdx,
+    puzzleStep,
+    arenaMoves,
+    arenaLastOpponentInfo,
+    arenaResult,
+    playoutActive,
+    playoutCoachOn,
+    playoutShowArrow,
+    playoutElo,
+    playoutGameOver,
+    playoutHistory,
+    feedback,
   ]);
 
   const handleUserMove = (from: string, to: string, promotion?: string) => {

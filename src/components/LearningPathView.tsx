@@ -50,6 +50,22 @@ import {
   translateEndgameCategory,
   translateMiddlegameCategory,
 } from '../lib/i18n';
+import { loadSessionJson, saveSessionJson } from '../lib/sessionState';
+
+const PATH_SESSION_KEY = 'openchess_session_path';
+
+interface LearningPathSession {
+  viewTab: PathViewTab;
+  selectedTrackId: string;
+  activeMgId: string | null;
+  mgMode: 'learn' | 'practice' | 'arena';
+  fen: string;
+  stepIdx: number;
+  moveHistory: string[];
+  lastMove: { from: string; to: string } | null;
+  solved: boolean;
+  message: string;
+}
 
 interface LearningPathViewProps {
   courses: Course[];
@@ -106,6 +122,24 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
   const isEn = lang === 'en';
   const t = useCallback((id: string, en: string) => (isEn ? en : id), [isEn]);
 
+  const savedPathSession = useMemo(() => {
+    if (initialMiddlegameId || initialTrackCourseId) return null;
+    const raw = loadSessionJson<LearningPathSession>(PATH_SESSION_KEY);
+    if (!raw) return null;
+    if (raw.activeMgId) {
+      const validId =
+        ALL_OPENING_PLANS.some((p) => p.id === raw.activeMgId) ||
+        MIDDLEGAME_CHALLENGES.some((m) => m.id === raw.activeMgId);
+      if (!validId) return null;
+      try {
+        new Chess(raw.fen);
+      } catch {
+        return null;
+      }
+    }
+    return raw;
+  }, []); // initial mount only
+
   const initialTrackId = useMemo(() => {
     if (initialTrackCourseId && getTrackByCourseId(initialTrackCourseId)) {
       return initialTrackCourseId;
@@ -113,6 +147,9 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
     if (initialMiddlegameId) {
       const plan = ALL_OPENING_PLANS.find((p) => p.id === initialMiddlegameId);
       if (plan) return plan.courseId;
+    }
+    if (savedPathSession?.selectedTrackId && getTrackByCourseId(savedPathSession.selectedTrackId)) {
+      return savedPathSession.selectedTrackId;
     }
     const inProgress = OPENING_LEARNING_TRACKS.find((tr) => {
       const c = courses.find((x) => x.id === tr.courseId);
@@ -127,12 +164,15 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
     if (initialMiddlegameId && MIDDLEGAME_CHALLENGES.some((m) => m.id === initialMiddlegameId)) {
       return 'middlegames';
     }
+    if (savedPathSession?.viewTab) return savedPathSession.viewTab;
     return 'tracks';
   });
   const [selectedTrackId, setSelectedTrackId] = useState<string>(initialTrackId);
   const [mgCategoryFilter, setMgCategoryFilter] = useState<'all' | MiddlegameChallenge['category']>('all');
   const [egCategoryFilter, setEgCategoryFilter] = useState<'all' | string>('all');
-  const [activeMgId, setActiveMgId] = useState<string | null>(initialMiddlegameId ?? null);
+  const [activeMgId, setActiveMgId] = useState<string | null>(
+    initialMiddlegameId ?? savedPathSession?.activeMgId ?? null
+  );
 
   const localizedMiddlegames = useMemo(
     () => MIDDLEGAME_CHALLENGES.map((m) => localizeMiddlegame(m, lang)),
@@ -181,20 +221,37 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
     return activeSiblingList.findIndex((c) => c.id === activeChallenge.id);
   }, [activeChallenge, activeSiblingList]);
 
-  const [fen, setFen] = useState(() => resolveInitialChallengeFen(initialMiddlegameId));
-  const [stepIdx, setStepIdx] = useState(0);
-  const [moveHistory, setMoveHistory] = useState<string[]>([]);
-  const [lastMove, setLastMove] = useState<{ from: string; to: string } | null>(null);
+  const initialResolvedFen =
+    !initialMiddlegameId && savedPathSession?.activeMgId && savedPathSession.fen
+      ? savedPathSession.fen
+      : resolveInitialChallengeFen(initialMiddlegameId);
+
+  const [fen, setFen] = useState(() => initialResolvedFen);
+  const [stepIdx, setStepIdx] = useState(() =>
+    !initialMiddlegameId && savedPathSession?.activeMgId ? savedPathSession.stepIdx : 0
+  );
+  const [moveHistory, setMoveHistory] = useState<string[]>(() =>
+    !initialMiddlegameId && savedPathSession?.activeMgId ? savedPathSession.moveHistory : []
+  );
+  const [lastMove, setLastMove] = useState<{ from: string; to: string } | null>(() =>
+    !initialMiddlegameId && savedPathSession?.activeMgId ? savedPathSession.lastMove : null
+  );
   const [boardBadge, setBoardBadge] = useState<BoardBadge | null>(null);
   const [wrongPending, setWrongPending] = useState<{
     prevFen: string;
     prevLastMove: { from: string; to: string } | null;
   } | null>(null);
   const [hintLevel, setHintLevel] = useState<0 | 1 | 2>(0);
-  const [solved, setSolved] = useState(false);
-  const [mgMode, setMgMode] = useState<'learn' | 'practice' | 'arena'>('learn');
+  const [solved, setSolved] = useState(() =>
+    !initialMiddlegameId && savedPathSession?.activeMgId ? Boolean(savedPathSession.solved) : false
+  );
+  const [mgMode, setMgMode] = useState<'learn' | 'practice' | 'arena'>(() =>
+    !initialMiddlegameId && savedPathSession?.activeMgId ? savedPathSession.mgMode : 'learn'
+  );
   const [sparringThinking, setSparringThinking] = useState(false);
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState(() =>
+    !initialMiddlegameId && savedPathSession?.activeMgId ? savedPathSession.message : ''
+  );
   const [evalCp, setEvalCp] = useState(0);
   const [evalMate, setEvalMate] = useState<number | undefined>(undefined);
   const [showMgDrawer, setShowMgDrawer] = useState(false);
@@ -202,7 +259,7 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
 
   const sparringMode = mgMode === 'arena';
 
-  const gameRef = useRef<Chess>(new Chess(resolveInitialChallengeFen(initialMiddlegameId)));
+  const gameRef = useRef<Chess>(new Chess(initialResolvedFen));
   const sessionIdRef = useRef<number>(1);
   const timerRef = useRef<number | null>(null);
   const prevOverviewNonceRef = useRef<number>(overviewNonce);
@@ -324,6 +381,36 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
       setShowMgDrawer(false);
     }
   }, [overviewNonce]);
+
+  // Auto-save Learning Path & active Middlegame Trainer session (survives accidental M4 -> M5)
+  useEffect(() => {
+    if (sparringThinking || wrongPending) return;
+    saveSessionJson<LearningPathSession>(PATH_SESSION_KEY, {
+      viewTab,
+      selectedTrackId,
+      activeMgId,
+      mgMode,
+      fen,
+      stepIdx,
+      moveHistory,
+      lastMove,
+      solved,
+      message,
+    });
+  }, [
+    viewTab,
+    selectedTrackId,
+    activeMgId,
+    mgMode,
+    fen,
+    stepIdx,
+    moveHistory,
+    lastMove,
+    solved,
+    message,
+    sparringThinking,
+    wrongPending,
+  ]);
 
   // Eval bar for active Middlegame Trainer (paused while sparringThinking so worker isn't contended)
   useEffect(() => {

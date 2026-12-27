@@ -27,6 +27,21 @@ import { SettingsModal } from './SettingsModal';
 import { evaluateEndgameMoveAtElo, evaluateFenAsync } from '../lib/engine';
 import { playChessSound, playSoundForMove } from '../lib/sound';
 import { translateColor, translateEndgameCategory } from '../lib/i18n';
+import { loadSessionJson, saveSessionJson } from '../lib/sessionState';
+
+const ENDGAME_SESSION_KEY = 'openchess_session_endgame';
+
+interface EndgameSession {
+  selectedId: string;
+  egMode: EndgameMode;
+  fen: string;
+  stepIdx: number;
+  moveHistory: string[];
+  lastMove: { from: string; to: string } | null;
+  outcome: 'playing' | 'won' | 'draw' | 'lost';
+  customTargetElo: number | null;
+  message: string;
+}
 
 type EndgameMode = 'learn' | 'practice' | 'arena';
 
@@ -58,11 +73,26 @@ export const EndgameView: React.FC<EndgameViewProps> = ({
     [lang]
   );
 
+  const savedEndgameSession = useMemo(() => {
+    if (initialChallengeId) return null;
+    const raw = loadSessionJson<EndgameSession>(ENDGAME_SESSION_KEY);
+    if (!raw || !raw.selectedId || !raw.fen) return null;
+    const idx = ENDGAME_CHALLENGES.findIndex((c) => c.id === raw.selectedId);
+    if (idx < 0) return null;
+    try {
+      new Chess(raw.fen);
+      return { ...raw, idx };
+    } catch {
+      return null;
+    }
+  }, []); // initial mount only
+
   const initialIndex = (() => {
     if (initialChallengeId) {
       const found = ENDGAME_CHALLENGES.findIndex((c) => c.id === initialChallengeId);
       if (found >= 0) return found;
     }
+    if (savedEndgameSession) return savedEndgameSession.idx;
     const firstUncompleted = ENDGAME_CHALLENGES.findIndex(
       (c) => !progress.completedEndgames.includes(c.id)
     );
@@ -74,14 +104,20 @@ export const EndgameView: React.FC<EndgameViewProps> = ({
   const lesson: GuidedEndgameLesson | null = ENDGAME_LESSONS[selected.id] ?? null;
 
   const [egMode, setEgMode] = useState<EndgameMode>(() => {
+    if (savedEndgameSession) return savedEndgameSession.egMode;
     const first = ENDGAME_CHALLENGES[initialIndex] ?? ENDGAME_CHALLENGES[0];
     return progress.completedEndgames.includes(first.id) ? 'arena' : 'learn';
   });
 
-  const [fen, setFen] = useState(selected.fen);
-  const [stepIdx, setStepIdx] = useState(0);
-  const [moveHistory, setMoveHistory] = useState<string[]>([]);
-  const [lastMove, setLastMove] = useState<{ from: string; to: string } | null>(null);
+  const initialEndgameFen = savedEndgameSession ? savedEndgameSession.fen : selected.fen;
+  const [fen, setFen] = useState(initialEndgameFen);
+  const [stepIdx, setStepIdx] = useState(() => savedEndgameSession?.stepIdx ?? 0);
+  const [moveHistory, setMoveHistory] = useState<string[]>(
+    () => savedEndgameSession?.moveHistory ?? []
+  );
+  const [lastMove, setLastMove] = useState<{ from: string; to: string } | null>(
+    () => savedEndgameSession?.lastMove ?? null
+  );
   const [boardBadge, setBoardBadge] = useState<BoardBadge | null>(null);
   const [wrongPending, setWrongPending] = useState<{
     prevFen: string;
@@ -96,16 +132,20 @@ export const EndgameView: React.FC<EndgameViewProps> = ({
   const [hintPenaltyUsed, setHintPenaltyUsed] = useState(false);
   const [hintLoading, setHintLoading] = useState(false);
 
-  const [outcome, setOutcome] = useState<'playing' | 'won' | 'draw' | 'lost'>('playing');
-  const [message, setMessage] = useState('');
+  const [outcome, setOutcome] = useState<'playing' | 'won' | 'draw' | 'lost'>(
+    () => savedEndgameSession?.outcome ?? 'playing'
+  );
+  const [message, setMessage] = useState(() => savedEndgameSession?.message ?? '');
   const [evalCp, setEvalCp] = useState(400);
   const [evalMate, setEvalMate] = useState<number | undefined>(undefined);
 
   const [showChallengesDrawer, setShowChallengesDrawer] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
-  const [customTargetElo, setCustomTargetElo] = useState<number | null>(null);
+  const [customTargetElo, setCustomTargetElo] = useState<number | null>(
+    () => savedEndgameSession?.customTargetElo ?? null
+  );
 
-  const gameRef = useRef<Chess>(new Chess(selected.fen));
+  const gameRef = useRef<Chess>(new Chess(initialEndgameFen));
   const sessionIdRef = useRef<number>(1);
   const timerRef = useRef<number | null>(null);
 
@@ -208,6 +248,34 @@ export const EndgameView: React.FC<EndgameViewProps> = ({
   useEffect(() => {
     return () => clearPending();
   }, [clearPending]);
+
+  // Auto-save Endgame Trainer session (survives accidental M4 -> M5 & refresh)
+  useEffect(() => {
+    if (thinking || wrongPending) return;
+    saveSessionJson<EndgameSession>(ENDGAME_SESSION_KEY, {
+      selectedId: selected.id,
+      egMode,
+      fen,
+      stepIdx,
+      moveHistory,
+      lastMove,
+      outcome,
+      customTargetElo,
+      message,
+    });
+  }, [
+    selected.id,
+    egMode,
+    fen,
+    stepIdx,
+    moveHistory,
+    lastMove,
+    outcome,
+    customTargetElo,
+    message,
+    thinking,
+    wrongPending,
+  ]);
 
   useEffect(() => {
     let cancelled = false;
