@@ -25,7 +25,6 @@ import type {
   AppSettings,
   BookChapter,
   ChessBook,
-  Course,
   PieceColor,
   UserProgress,
 } from '../types/chess';
@@ -36,7 +35,6 @@ import { CapturedBar } from './CapturedBar';
 import { OpenChessLogo } from './OpenChessLogo';
 import { evaluateFenAsync } from '../lib/engine';
 import { playChessSound, playSoundForMove } from '../lib/sound';
-import { computePreviewFen } from '../lib/pgnParser';
 import { translateBookCategory, translateColor, translateDifficulty } from '../lib/i18n';
 
 interface BooksViewProps {
@@ -44,7 +42,6 @@ interface BooksViewProps {
   progress: UserProgress;
   selectedBookId?: string | null;
   onSelectBookId?: (bookId: string | null) => void;
-  onTrainChapter: (course: Course) => void;
   onAnalyzePgn: (pgn: string) => void;
   onCompleteChapter: (chapterId: string) => void;
 }
@@ -56,7 +53,6 @@ export const BooksView: React.FC<BooksViewProps> = ({
   progress,
   selectedBookId,
   onSelectBookId,
-  onTrainChapter,
   onAnalyzePgn,
   onCompleteChapter,
 }) => {
@@ -422,31 +418,6 @@ export const BooksView: React.FC<BooksViewProps> = ({
     setQuizState('solved');
     setQuizWrongSan(null);
     playChessSound('move', settings.soundEnabled);
-  };
-
-  const handleTrainActiveChapter = () => {
-    if (!selectedBook || !activeChapter || activeChapter.startFen) return;
-    const lines = [
-      {
-        id: `book-line-${activeChapter.id}`,
-        name: activeChapter.title,
-        depth: 'essentials' as const,
-        moves: activeChapter.moves,
-      },
-    ];
-    onTrainChapter({
-      id: `book-course-${activeChapter.id}`,
-      title: activeChapter.title,
-      subtitle: `${selectedBook.title} · ${selectedBook.author}`,
-      eco: 'A00',
-      color: activeChapter.orientation,
-      category: 'kustom',
-      difficulty: selectedBook.level,
-      description: activeChapter.summary,
-      previewFen: computePreviewFen(lines),
-      keyIdeas: activeChapter.takeaways,
-      lines,
-    });
   };
 
   // Compute arrows & hint square for board
@@ -1206,21 +1177,12 @@ export const BooksView: React.FC<BooksViewProps> = ({
             )}
 
             <div className="flex gap-2">
-              {!activeChapter.startFen && (
-                <button
-                  type="button"
-                  onClick={handleTrainActiveChapter}
-                  className="cr-violet-btn flex-1 h-9 rounded-xl font-nunito font-bold text-xs flex items-center justify-center gap-1.5"
-                >
-                  <Play className="w-3.5 h-3.5 fill-current" /> {t('Latih di Trainer', 'Train in Trainer')}
-                </button>
-              )}
               <button
                 type="button"
                 onClick={() => onAnalyzePgn(chapterTimeline.chapterPgn)}
                 className="cr-soft-btn flex-1 h-9 rounded-xl font-nunito font-bold text-xs flex items-center justify-center gap-1.5"
               >
-                <Cpu className="w-3.5 h-3.5 text-zinc-400" /> Stockfish 19 Review
+                <Cpu className="w-3.5 h-3.5 text-zinc-400" /> {t('Ulas di Game Review', 'Open in Game Review')}
               </button>
               {chapterIdx + 1 < selectedBook.chapters.length && readerMode === 'read' && (
                 <button

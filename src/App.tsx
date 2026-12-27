@@ -1106,7 +1106,6 @@ export function App() {
             progress={progress}
             selectedBookId={selectedBookId}
             onSelectBookId={handleSelectBookId}
-            onTrainChapter={handleSelectCourse}
             onAnalyzePgn={(pgn) => {
               setAnalysisInitialPgn(pgn);
               handleNavigate('analysis');
