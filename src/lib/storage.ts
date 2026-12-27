@@ -60,6 +60,7 @@ export const DEFAULT_PROGRESS: UserProgress = {
   endgameRating: 800,
   completedEndgames: [],
   completedBookChapters: [],
+  reviewedGames: [],
   streak: {
     count: 0,
     lastActiveDate: '',

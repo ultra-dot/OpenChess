@@ -841,7 +841,15 @@ export async function runFullGameReview(
 export function exportAnnotatedPgn(
   summary: GameReviewSummary,
   headerTitle = 'OpenChess Game Review',
-  language: AppLanguage = 'en'
+  language: AppLanguage = 'en',
+  meta?: {
+    white?: string;
+    black?: string;
+    whiteRating?: number;
+    blackRating?: number;
+    openingName?: string;
+    eco?: string;
+  }
 ): string {
   const symMap: Partial<Record<MoveClassification, string>> = {
     brilliant: '!!',
@@ -854,7 +862,14 @@ export function exportAnnotatedPgn(
 
   const tokens: string[] = [
     `[Event "${headerTitle}"]`,
-    `[Annotator "OpenChess Stockfish 19 Full NNUE"]`,
+    `[Site "https://openchess-seven.vercel.app"]`,
+    `[White "${meta?.white || 'White'}"]`,
+    `[Black "${meta?.black || 'Black'}"]`,
+    ...(meta?.whiteRating ? [`[WhiteElo "${meta.whiteRating}"]`] : []),
+    ...(meta?.blackRating ? [`[BlackElo "${meta.blackRating}"]`] : []),
+    ...(meta?.eco ? [`[ECO "${meta.eco}"]`] : []),
+    ...(meta?.openingName ? [`[Opening "${meta.openingName}"]`] : []),
+    `[Annotator "OpenChess Stockfish 19"]`,
     `[WhiteAccuracy "${summary.whiteAccuracy.toFixed(1)}%"]`,
     `[BlackAccuracy "${summary.blackAccuracy.toFixed(1)}%"]`,
     '',
@@ -864,7 +879,7 @@ export function exportAnnotatedPgn(
   for (const m of summary.moves) {
     const moveNum = m.ply % 2 === 1 ? `${Math.ceil(m.ply / 2)}. ` : '';
     const sym = symMap[m.classification] ?? '';
-    const evalStr = formatEvalScore(m.evalAfterCp, m.evalAfterMate);
+    const evalStr = formatEvalScore(m.evalAfterCp, m.evalAfterMate, language);
     const label = getClassificationLabel(m.classification, language);
     body.push(`${moveNum}${m.san}${sym} {[%eval ${evalStr}] ${label}}`);
   }

@@ -14,14 +14,17 @@ import {
   Download,
   FileDown,
   FlipVertical,
+  History,
   Lightbulb,
   Pause,
   Play,
   RotateCcw,
   Search,
   Settings,
+  Share2,
   Square,
   Star,
+  Trash2,
   Upload,
 } from 'lucide-react';
 import type {
@@ -30,6 +33,7 @@ import type {
   GameReviewSummary,
   PieceColor,
   ReviewedMove,
+  SavedGameReview,
   UserProgress,
 } from '../types/chess';
 import { ChessBoard, type BoardArrow, type BoardBadge } from './ChessBoard';
@@ -68,6 +72,8 @@ interface AnalysisViewProps {
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onRestoreBackup?: (data: { progress?: UserProgress; settings?: AppSettings }) => void;
   initialPgn?: string;
+  onSaveReviewedGame?: (entry: SavedGameReview) => void;
+  onDeleteReviewedGame?: (id: string) => void;
 }
 
 // Famous real Opera Game (Paul Morphy 1858) — features real piece sacrifices (Brilliant/Great), Best moves, and Blunders!
@@ -200,6 +206,8 @@ export const AnalysisView: React.FC<AnalysisViewProps> = ({
   onUpdateSettings,
   onRestoreBackup,
   initialPgn,
+  onSaveReviewedGame,
+  onDeleteReviewedGame,
 }) => {
   const [moves, setMoves] = useState<string[]>([]);
   const lang = settings.language ?? 'en';
@@ -587,7 +595,14 @@ export const AnalysisView: React.FC<AnalysisViewProps> = ({
 
   const handleExportAnnotatedPgn = () => {
     if (!review) return;
-    const pgn = exportAnnotatedPgn(review, activeGameHeader || 'OpenChess Game Review', lang);
+    const detectedOpening = [...review.moves].reverse().find((m) => m.openingName)?.openingName;
+    const pgn = exportAnnotatedPgn(review, activeGameHeader || 'OpenChess Game Review', lang, {
+      white: whiteName,
+      black: blackName,
+      whiteRating: players.whiteRating,
+      blackRating: players.blackRating,
+      openingName: detectedOpening,
+    });
     const blob = new Blob([pgn], { type: 'application/x-chess-pgn' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -597,6 +612,37 @@ export const AnalysisView: React.FC<AnalysisViewProps> = ({
     URL.revokeObjectURL(url);
     setStatusMsg(t('PGN beranotasi berhasil diunduh!', 'Annotated PGN downloaded!'));
     setTimeout(() => setStatusMsg(null), 2200);
+  };
+
+  const buildCurrentSharePgn = (moveList: string[]): string => {
+    if (moveList.length === 0) return '';
+    const headerLines: string[] = [];
+    if (players.white) headerLines.push(`[White "${players.white}"]`);
+    if (players.black) headerLines.push(`[Black "${players.black}"]`);
+    if (players.whiteRating) headerLines.push(`[WhiteElo "${players.whiteRating}"]`);
+    if (players.blackRating) headerLines.push(`[BlackElo "${players.blackRating}"]`);
+    if (customStartFen) headerLines.push(`[FEN "${customStartFen}"]`);
+    const body = moveList
+      .map((san, idx) => (idx % 2 === 0 ? `${Math.floor(idx / 2) + 1}. ${san}` : san))
+      .join(' ');
+    return headerLines.length > 0 ? `${headerLines.join('\n')}\n\n${body}` : body;
+  };
+
+  const handleShareLink = () => {
+    try {
+      const url = new URL('/analysis', window.location.origin);
+      const compactPgn = buildCurrentSharePgn(moves);
+      if (compactPgn && compactPgn.length <= 2400) {
+        url.searchParams.set('pgn', compactPgn);
+      } else {
+        url.searchParams.set('fen', currentFen);
+      }
+      navigator.clipboard.writeText(url.toString()).catch(() => {});
+      setStatusMsg(t('Link game disalin!', 'Share link copied!'));
+      setTimeout(() => setStatusMsg(null), 2000);
+    } catch {
+      // ignore clipboard errors
+    }
   };
 
   const handleFetchAccountGames = async (e?: React.FormEvent) => {
@@ -771,6 +817,25 @@ export const AnalysisView: React.FC<AnalysisViewProps> = ({
       // Exact Chess.com flow: land on Summary Overview (Screen 1) at move 0 with "Mulai Ulasan" button!
       setReviewStage('summary');
       setCursor(0);
+      if (onSaveReviewedGame && targetMoves.length >= 4) {
+        const savedPgn = buildCurrentSharePgn(targetMoves);
+        if (savedPgn) {
+          const detectedOpening = [...result.moves].reverse().find((m) => m.openingName)?.openingName;
+          onSaveReviewedGame({
+            id: `rev-${Date.now()}-${targetMoves.length}`,
+            white: players.white || translateColor('w', lang),
+            black: players.black || translateColor('b', lang),
+            whiteRating: players.whiteRating,
+            blackRating: players.blackRating,
+            whiteAccuracy: Math.round(result.whiteAccuracy * 10) / 10,
+            blackAccuracy: Math.round(result.blackAccuracy * 10) / 10,
+            openingName: detectedOpening,
+            movesCount: targetMoves.length,
+            pgn: savedPgn,
+            savedAt: Date.now(),
+          });
+        }
+      }
     }
   };
 
@@ -2831,6 +2896,67 @@ export const AnalysisView: React.FC<AnalysisViewProps> = ({
 
               {importError && <p className="text-xs text-red-400">{importError}</p>}
               {statusMsg && <p className="text-xs text-emerald-400">{statusMsg}</p>}
+
+              {/* Saved Recent Game Reviews (persisted locally + Supabase Cloud Sync) */}
+              {!review && !reviewRunning && (progress?.reviewedGames?.length ?? 0) > 0 && (
+                <div className="pt-2.5 border-t border-zinc-800/70 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
+                      <History className="w-3.5 h-3.5 text-zinc-500" />
+                      {t('Riwayat Ulasan', 'Recent Reviews')} ({progress?.reviewedGames?.length})
+                    </span>
+                  </div>
+                  <div className="space-y-1.5 max-h-44 overflow-y-auto pr-0.5">
+                    {(progress?.reviewedGames ?? []).slice(0, 8).map((item) => (
+                      <div
+                        key={item.id}
+                        className="group rounded-lg bg-[#0d0d10] border border-zinc-800/80 hover:border-zinc-700 px-2.5 py-2 flex items-center justify-between gap-2 transition"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setImportInput(item.pgn);
+                            loadPgnOrFen(item.pgn, true);
+                          }}
+                          className="min-w-0 flex-1 text-left space-y-0.5"
+                        >
+                          <p className="text-xs font-nunito font-bold text-zinc-100 truncate">
+                            {item.white} vs {item.black}
+                          </p>
+                          <div className="flex items-center gap-1.5 text-[10px] font-mono text-zinc-400 truncate">
+                            <span className="text-zinc-200 font-bold">
+                              {item.whiteAccuracy.toFixed(1)}%
+                            </span>
+                            <span className="text-zinc-600">/</span>
+                            <span className="text-zinc-300 font-bold">
+                              {item.blackAccuracy.toFixed(1)}%
+                            </span>
+                            {item.eco && (
+                              <span className="px-1 rounded bg-zinc-800 text-zinc-300">
+                                {item.eco}
+                              </span>
+                            )}
+                            {item.openingName && (
+                              <span className="truncate text-zinc-500">{item.openingName}</span>
+                            )}
+                          </div>
+                        </button>
+                        {onDeleteReviewedGame && (
+                          <button
+                            type="button"
+                            onClick={() => onDeleteReviewedGame(item.id)}
+                            className="p-1.5 rounded-md text-zinc-500 hover:text-red-400 hover:bg-zinc-800/80 transition shrink-0"
+                            title={t('Hapus dari riwayat', 'Remove from history')}
+                            aria-label={t('Hapus dari riwayat', 'Remove from history')}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
             )}
           </div>
@@ -3050,7 +3176,7 @@ export const AnalysisView: React.FC<AnalysisViewProps> = ({
                     <span />
                   )}
 
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-2.5 sm:gap-3">
                     <button
                       type="button"
                       onClick={() => setOrientation((o) => (o === 'w' ? 'b' : 'w'))}
@@ -3059,6 +3185,15 @@ export const AnalysisView: React.FC<AnalysisViewProps> = ({
                     >
                       <FlipVertical className="w-3.5 h-3.5" />
                       <span>{t('Putar', 'Flip')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleShareLink}
+                      className="inline-flex items-center gap-1 hover:text-white transition"
+                      title={t('Salin Link Share Game', 'Copy Shareable Game Link')}
+                    >
+                      <Share2 className="w-3.5 h-3.5" />
+                      <span>{t('Bagikan', 'Share')}</span>
                     </button>
                     <button
                       type="button"

@@ -77,6 +77,17 @@ export function mergeUserProgress(
     .sort((a, b) => b.score - a.score)
     .slice(0, 100);
 
+  const mergedReviews = [
+    ...(local.reviewedGames ?? []),
+    ...(remote.reviewedGames ?? []),
+  ]
+    .filter(
+      (item, idx, arr) =>
+        arr.findIndex((x) => x.id === item.id || x.pgn.trim() === item.pgn.trim()) === idx
+    )
+    .sort((a, b) => b.savedAt - a.savedAt)
+    .slice(0, 25);
+
   const localStreak = local.streak ?? DEFAULT_PROGRESS.streak;
   const remoteStreak = remote.streak ?? DEFAULT_PROGRESS.streak;
   const bestStreak =
@@ -109,6 +120,7 @@ export function mergeUserProgress(
     completedBookChapters: Array.from(
       new Set([...(remote.completedBookChapters ?? []), ...(local.completedBookChapters ?? [])])
     ),
+    reviewedGames: mergedReviews,
     favoriteIds: Array.from(
       new Set([...(remote.favoriteIds ?? []), ...(local.favoriteIds ?? [])])
     ),

@@ -94,6 +94,21 @@ export interface LeaderboardEntry {
   date: number;
 }
 
+export interface SavedGameReview {
+  id: string;
+  white: string;
+  black: string;
+  whiteRating?: number;
+  blackRating?: number;
+  whiteAccuracy: number;
+  blackAccuracy: number;
+  openingName?: string;
+  eco?: string;
+  movesCount: number;
+  pgn: string;
+  savedAt: number;
+}
+
 export interface UserProgress {
   learnedLines: Record<string, boolean>; // key: `${courseId}::${lineId}`
   fsrsCards: Record<string, FsrsCard>; // key: `${courseId}::${lineId}`
@@ -104,6 +119,7 @@ export interface UserProgress {
   endgameRating: number; // default 800
   completedEndgames: string[];
   completedBookChapters?: string[];
+  reviewedGames?: SavedGameReview[];
   streak: {
     count: number;
     lastActiveDate: string; // YYYY-MM-DD

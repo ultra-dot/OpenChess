@@ -6,6 +6,7 @@ import type {
   Course,
   DepthLevel,
   EcoOpening,
+  SavedGameReview,
   UserProgress,
 } from './types/chess';
 import { BUILTIN_COURSES } from './data/courses';
@@ -139,7 +140,18 @@ export function App() {
   const [activeCourse, setActiveCourse] = useState<Course | null>(null);
   const [selectedBookId, setSelectedBookId] = useState<string | null>(initialNav.bookId ?? null);
   const [selectedEndgameId, setSelectedEndgameId] = useState<string | null>(null);
-  const [analysisInitialPgn, setAnalysisInitialPgn] = useState<string | undefined>(undefined);
+  const [analysisInitialPgn, setAnalysisInitialPgn] = useState<string | undefined>(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const pgn = params.get('pgn')?.trim();
+      if (pgn && pgn.length <= 16_000) return pgn;
+      const fen = params.get('fen')?.trim();
+      if (fen && fen.length <= 200) return fen;
+    } catch {
+      // ignore invalid query params
+    }
+    return undefined;
+  });
 
   const courseCacheRef = useRef<Map<string, Course>>(new Map());
   const allCoursesRef = useRef<Course[]>([]);
@@ -844,6 +856,24 @@ export function App() {
             onUpdateSettings={handleUpdateSettings}
             onRestoreBackup={handleRestoreBackup}
             initialPgn={analysisInitialPgn}
+            onSaveReviewedGame={(entry: SavedGameReview) =>
+              setProgress((prev) => {
+                const existing = prev.reviewedGames ?? [];
+                const deduped = existing.filter(
+                  (g) => g.id !== entry.id && g.pgn.trim() !== entry.pgn.trim()
+                );
+                return {
+                  ...prev,
+                  reviewedGames: [entry, ...deduped].slice(0, 25),
+                };
+              })
+            }
+            onDeleteReviewedGame={(id: string) =>
+              setProgress((prev) => ({
+                ...prev,
+                reviewedGames: (prev.reviewedGames ?? []).filter((g) => g.id !== id),
+              }))
+            }
           />
         )}
 
