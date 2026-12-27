@@ -59,9 +59,14 @@ export const EndgameView: React.FC<EndgameViewProps> = ({
   );
 
   const initialIndex = (() => {
-    if (!initialChallengeId) return 0;
-    const found = ENDGAME_CHALLENGES.findIndex((c) => c.id === initialChallengeId);
-    return found >= 0 ? found : 0;
+    if (initialChallengeId) {
+      const found = ENDGAME_CHALLENGES.findIndex((c) => c.id === initialChallengeId);
+      if (found >= 0) return found;
+    }
+    const firstUncompleted = ENDGAME_CHALLENGES.findIndex(
+      (c) => !progress.completedEndgames.includes(c.id)
+    );
+    return firstUncompleted >= 0 ? firstUncompleted : 0;
   })();
 
   const [selectedIdx, setSelectedIdx] = useState(initialIndex);

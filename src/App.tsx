@@ -146,6 +146,8 @@ export function App() {
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
   const [activeCourse, setActiveCourse] = useState<Course | null>(null);
   const [selectedBookId, setSelectedBookId] = useState<string | null>(initialNav.bookId ?? null);
+  const [selectedMiddlegameId, setSelectedMiddlegameId] = useState<string | null>(null);
+  const [pathOverviewNonce, setPathOverviewNonce] = useState(0);
   const [selectedEndgameId, setSelectedEndgameId] = useState<string | null>(null);
   const [analysisInitialPgn, setAnalysisInitialPgn] = useState<string | undefined>(() => {
     try {
@@ -587,7 +589,27 @@ export function App() {
   const handleNavigate = (next: AppRoute) => {
     setRoute(next);
     setSelectedBookId(null);
+    if (next === 'path') {
+      setSelectedMiddlegameId(null);
+      setPathOverviewNonce((n) => n + 1);
+    }
     pushHistory({ route: next, courseId: null, bookId: null });
+    window.scrollTo(0, 0);
+  };
+
+  const handleOpenMiddlegame = (challengeId: string) => {
+    setSelectedMiddlegameId(challengeId);
+    setSelectedBookId(null);
+    setRoute('path');
+    pushHistory({ route: 'path', courseId: null, bookId: null });
+    window.scrollTo(0, 0);
+  };
+
+  const handleOpenEndgame = (challengeId?: string) => {
+    setSelectedEndgameId(challengeId ?? null);
+    setSelectedBookId(null);
+    setRoute('endgames');
+    pushHistory({ route: 'endgames', courseId: null, bookId: null });
     window.scrollTo(0, 0);
   };
 
@@ -940,6 +962,8 @@ export function App() {
               settings={settings}
               onSelectCourse={handleSelectCourse}
               onNavigate={handleNavigate}
+              onOpenMiddlegame={handleOpenMiddlegame}
+              onOpenEndgame={handleOpenEndgame}
               onDeleteCustomCourse={handleDeleteCustomCourse}
             />
           </div>
@@ -990,9 +1014,11 @@ export function App() {
             onRestoreBackup={handleRestoreBackup}
             onSelectCourse={handleSelectCourse}
             onNavigate={handleNavigate}
+            initialMiddlegameId={selectedMiddlegameId}
+            onConsumeInitialMiddlegame={() => setSelectedMiddlegameId(null)}
+            overviewNonce={pathOverviewNonce}
             onOpenEndgame={(challengeId) => {
-              setSelectedEndgameId(challengeId);
-              handleNavigate('endgames');
+              handleOpenEndgame(challengeId);
             }}
             onCompleteMiddlegame={(challengeId, eloDelta) =>
               setProgress((prev) => {
@@ -1230,10 +1256,10 @@ export function App() {
                   <li>
                     <button
                       type="button"
-                      onClick={() => handleNavigate('endgames')}
+                      onClick={() => handleOpenEndgame()}
                       className="hover:text-white transition-colors"
                     >
-                      Endgame Arena
+                      Endgame Trainer
                     </button>
                   </li>
                   <li>

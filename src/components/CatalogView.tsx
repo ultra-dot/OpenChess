@@ -36,6 +36,8 @@ interface CatalogViewProps {
   settings: AppSettings;
   onSelectCourse: (course: Course) => void;
   onNavigate: (route: AppRoute) => void;
+  onOpenMiddlegame?: (challengeId: string) => void;
+  onOpenEndgame?: (challengeId?: string) => void;
   onDeleteCustomCourse: (courseId: string) => void;
 }
 
@@ -46,6 +48,8 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
   settings,
   onSelectCourse,
   onNavigate,
+  onOpenMiddlegame,
+  onOpenEndgame,
   onDeleteCustomCourse,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
@@ -244,9 +248,17 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
     if (quickFocus === 'opening' && featuredCourse) {
       onSelectCourse(featuredCourse);
     } else if (quickFocus === 'middlegame') {
-      onNavigate('path');
+      if (onOpenMiddlegame) {
+        onOpenMiddlegame(featuredMiddlegame.id);
+      } else {
+        onNavigate('path');
+      }
     } else {
-      onNavigate('endgames');
+      if (onOpenEndgame) {
+        onOpenEndgame();
+      } else {
+        onNavigate('endgames');
+      }
     }
   };
 
@@ -347,11 +359,11 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => onNavigate('endgames')}
+              onClick={() => (onOpenEndgame ? onOpenEndgame() : onNavigate('endgames'))}
               className="cr-soft-btn w-full h-12 px-4 rounded-xl font-nunito font-bold text-[13px] flex items-center gap-3"
             >
               <NavChessIcon name="king" className="w-[18px] h-[18px] text-zinc-300 shrink-0" />
-              <span>Endgame Arena</span>
+              <span>Endgame Trainer</span>
             </button>
             <button
               type="button"
@@ -368,11 +380,17 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
         <div
           role="button"
           tabIndex={0}
-          onClick={() => onNavigate('path')}
+          onClick={() =>
+            onOpenMiddlegame ? onOpenMiddlegame(featuredMiddlegame.id) : onNavigate('path')
+          }
           onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault();
-              onNavigate('path');
+              if (onOpenMiddlegame) {
+                onOpenMiddlegame(featuredMiddlegame.id);
+              } else {
+                onNavigate('path');
+              }
             }
           }}
           className="group flex flex-col justify-between gap-3 cursor-pointer"
@@ -398,7 +416,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
               <div className="h-1.5 w-full rounded-full bg-zinc-800 overflow-hidden">
                 <div
                   className="h-full bg-[#81b64c] transition-all duration-300"
-                  style={{ width: `${Math.max(6, mgPct)}%` }}
+                  style={{ width: `${mgDoneCount > 0 ? Math.max(6, mgPct) : 0}%` }}
                 />
               </div>
             </div>

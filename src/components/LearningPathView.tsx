@@ -6,9 +6,11 @@ import {
   ArrowRight,
   BookOpen,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Lightbulb,
+  List,
   RotateCcw,
   Settings,
   Swords,
@@ -51,6 +53,9 @@ interface LearningPathViewProps {
   onOpenEndgame?: (challengeId: string) => void;
   onCompleteMiddlegame: (challengeId: string, eloDelta: number) => void;
   initialStage?: 1 | 2 | 3;
+  initialMiddlegameId?: string | null;
+  onConsumeInitialMiddlegame?: () => void;
+  overviewNonce?: number;
 }
 
 const RECOMMENDED_OPENING_IDS = [
@@ -87,11 +92,20 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
   onOpenEndgame,
   onCompleteMiddlegame,
   initialStage = 2,
+  initialMiddlegameId,
+  onConsumeInitialMiddlegame,
+  overviewNonce = 0,
 }) => {
-  const [stage, setStage] = useState<1 | 2 | 3>(initialStage);
+  const initialMgIdx = useMemo(() => {
+    if (!initialMiddlegameId) return null;
+    const found = MIDDLEGAME_CHALLENGES.findIndex((m) => m.id === initialMiddlegameId);
+    return found >= 0 ? found : 0;
+  }, []); // initial mount only; updates handled by effect below
+
+  const [stage, setStage] = useState<1 | 2 | 3>(initialMgIdx !== null ? 2 : initialStage);
   const [mgCategoryFilter, setMgCategoryFilter] = useState<'all' | MiddlegameChallenge['category']>('all');
   const [egCategoryFilter, setEgCategoryFilter] = useState<'all' | string>('all');
-  const [activeMgIdx, setActiveMgIdx] = useState<number | null>(null);
+  const [activeMgIdx, setActiveMgIdx] = useState<number | null>(initialMgIdx);
   const lang = settings.language ?? 'en';
   const isEn = lang === 'en';
   const t = useCallback((id: string, en: string) => (isEn ? en : id), [isEn]);
@@ -110,7 +124,9 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
     activeMgIdx !== null ? localizedMiddlegames[activeMgIdx] ?? null : null;
   const activeLesson = activeChallenge ? MIDDLEGAME_LESSONS[activeChallenge.id] ?? null : null;
 
-  const [fen, setFen] = useState(() => new Chess().fen());
+  const [fen, setFen] = useState(() =>
+    initialMgIdx !== null ? MIDDLEGAME_CHALLENGES[initialMgIdx].fen : new Chess().fen()
+  );
   const [stepIdx, setStepIdx] = useState(0);
   const [moveHistory, setMoveHistory] = useState<string[]>([]);
   const [lastMove, setLastMove] = useState<{ from: string; to: string } | null>(null);
@@ -126,13 +142,17 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
   const [message, setMessage] = useState('');
   const [evalCp, setEvalCp] = useState(0);
   const [evalMate, setEvalMate] = useState<number | undefined>(undefined);
+  const [showMgDrawer, setShowMgDrawer] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
 
   const sparringMode = mgMode === 'arena';
 
-  const gameRef = useRef<Chess>(new Chess());
+  const gameRef = useRef<Chess>(
+    new Chess(initialMgIdx !== null ? MIDDLEGAME_CHALLENGES[initialMgIdx].fen : undefined)
+  );
   const sessionIdRef = useRef<number>(1);
   const timerRef = useRef<number | null>(null);
+  const prevOverviewNonceRef = useRef<number>(overviewNonce);
 
   const clearPending = () => {
     sessionIdRef.current += 1;
@@ -181,6 +201,7 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
       setSolved(false);
       setMgMode(nextMode);
       setSparringThinking(false);
+      setShowMgDrawer(false);
 
       if (nextMode === 'learn') {
         setMessage(buildLearnPrompt(ch, 0));
@@ -203,6 +224,23 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
     },
     [lang, t, localizedMiddlegames, progress.completedMiddlegames, buildLearnPrompt]
   );
+
+  useEffect(() => {
+    if (!initialMiddlegameId) return;
+    const found = MIDDLEGAME_CHALLENGES.findIndex((m) => m.id === initialMiddlegameId);
+    setStage(2);
+    openMiddlegameDrill(found >= 0 ? found : 0);
+    onConsumeInitialMiddlegame?.();
+  }, [initialMiddlegameId, openMiddlegameDrill, onConsumeInitialMiddlegame]);
+
+  useEffect(() => {
+    if (overviewNonce !== prevOverviewNonceRef.current) {
+      prevOverviewNonceRef.current = overviewNonce;
+      clearPending();
+      setActiveMgIdx(null);
+      setShowMgDrawer(false);
+    }
+  }, [overviewNonce]);
 
   // Eval bar for active Middlegame Trainer (paused while sparringThinking so worker isn't contended)
   useEffect(() => {
@@ -535,9 +573,15 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
                   <span className="px-2 py-0.5 rounded-md bg-[#1c1c20] border border-zinc-800 text-zinc-200 font-bold">
                     {progress.middlegameRating ?? 800} Elo
                   </span>
-                  <span className="text-zinc-500">
+                  <button
+                    type="button"
+                    onClick={() => setShowMgDrawer((v) => !v)}
+                    className="cr-soft-btn h-7 px-2.5 rounded-lg text-[11px] font-nunito font-bold flex items-center gap-1"
+                  >
+                    <List className="w-3.5 h-3.5 text-zinc-400" />
                     #{activeMgIdx + 1}/{MIDDLEGAME_CHALLENGES.length}
-                  </span>
+                    <ChevronDown className="w-3 h-3 text-zinc-400" />
+                  </button>
                 </div>
               </div>
 
@@ -584,6 +628,46 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
                   );
                 })}
               </div>
+
+              {/* Collapsible 42-Module Middlegame Picker */}
+              {showMgDrawer && (
+                <div className="max-h-52 overflow-y-auto space-y-1 p-2 rounded-xl bg-[#0e0e11] border border-zinc-800">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 px-1 mb-1">
+                    {t('Pilih Modul Middlegame', 'Choose Middlegame Module')} ({mgDoneCount}/
+                    {MIDDLEGAME_CHALLENGES.length} {t('selesai', 'completed')})
+                  </p>
+                  {localizedMiddlegames.map((mg, idx) => {
+                    const done = (progress.completedMiddlegames ?? []).includes(mg.id);
+                    const active = idx === activeMgIdx;
+                    return (
+                      <button
+                        key={mg.id}
+                        type="button"
+                        onClick={() => openMiddlegameDrill(idx)}
+                        className={`w-full text-left px-2.5 py-2 rounded-lg flex items-center justify-between gap-2 transition ${
+                          active
+                            ? 'bg-violet-600/20 border border-violet-500/60 text-white'
+                            : 'hover:bg-zinc-800/70 text-zinc-300'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <p className="font-nunito font-bold text-xs truncate">
+                            #{idx + 1} {mg.title}
+                          </p>
+                          <p className="text-[10px] text-zinc-500 font-mono">
+                            {mg.rating} Elo · {translateMiddlegameCategory(mg.category, lang)}
+                          </p>
+                        </div>
+                        {done && (
+                          <span className="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
+                            <Check className="w-3.5 h-3.5" />
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             {/* Coach Bubble */}
@@ -1125,7 +1209,7 @@ export const LearningPathView: React.FC<LearningPathViewProps> = ({
               onClick={() => onNavigate('endgames')}
               className="cr-violet-btn h-9 px-4 rounded-xl font-nunito font-bold text-xs flex items-center gap-1.5"
             >
-              {t('Buka Endgame Arena', 'Open Endgame Arena')} <ArrowRight className="w-3.5 h-3.5" />
+              {t('Buka Endgame Trainer', 'Open Endgame Trainer')} <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
 
